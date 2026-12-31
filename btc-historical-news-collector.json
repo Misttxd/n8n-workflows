@@ -1,0 +1,458 @@
+{
+  "name": "BTC Historical News Collector",
+  "nodes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Manual Backfill Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        420
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Initialize Cursor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        520,
+        320
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS historical_news_cursor (id TEXT PRIMARY KEY, cursor_ts BIGINT NOT NULL, stop_ts BIGINT NOT NULL, last_updated TIMESTAMP DEFAULT NOW(), last_batch_count INTEGER DEFAULT 0, last_oldest_ts BIGINT); INSERT INTO historical_news_cursor (id, cursor_ts, stop_ts) VALUES ('cryptocompare_btc_news_only', EXTRACT(EPOCH FROM NOW())::BIGINT, EXTRACT(EPOCH FROM TIMESTAMP WITH TIME ZONE '2017-01-01 00:00:00+00')::BIGINT) ON CONFLICT (id) DO NOTHING; SELECT cursor_ts::BIGINT AS cursor_ts, stop_ts::BIGINT AS stop_ts, to_char(to_timestamp(cursor_ts) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS cursor_utc, to_char(to_timestamp(stop_ts) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS stop_utc FROM historical_news_cursor WHERE id = 'cryptocompare_btc_news_only';",
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Calculate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const row = $input.first().json || {};\nconst nowTs = Math.floor(Date.now() / 1000);\nconst stopTs = Number(row.stop_ts || 1483228800);\nlet cursorTs = Number(row.cursor_ts || nowTs);\nif (!Number.isFinite(cursorTs) || cursorTs <= 0 || cursorTs > nowTs + 3600) cursorTs = nowTs;\nconst safeCursorTs = Math.max(cursorTs, stopTs);\nconst isDone = safeCursorTs <= stopTs;\nconst apiUrl = 'https://min-api.cryptocompare.com/data/v2/news/?lang=EN&categories=BTC&sortOrder=latest&lTs=' + safeCursorTs + '&extraParams=btc_research_n8n';\nreturn [{ json: { cursor_ts: safeCursorTs, stop_ts: stopTs, is_done: isDone, api_url: apiUrl, cursor_utc: new Date(safeCursorTs * 1000).toISOString(), stop_utc: new Date(stopTs * 1000).toISOString() } }];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Reached 2017?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1040,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "done",
+              "leftValue": "={{ $json.is_done }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Collector Complete",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        180
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status",
+              "value": "complete",
+              "type": "string"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "value": "Historical news cursor reached 2017-01-01.",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Fetch CryptoCompare News",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1300,
+        420
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "BTCResearchBot/1.0 academic backfill"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Parse News",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const request = $('Calculate Request').first().json;\nconst response = $input.first().json || {};\nconst data = Array.isArray(response.Data) ? response.Data : Array.isArray(response.data) ? response.data : [];\nconst stopTs = Number(request.stop_ts || 1483228800);\nconst cursorTs = Number(request.cursor_ts || Math.floor(Date.now() / 1000));\nconst blockedSources = ['reddit', 'twitter', 'x.com', 'facebook', 'youtube'];\nconst seen = new Set();\nfunction clean(value, maxLen = 4000) {\n  return String(value || '')\n    .replace(/<[^>]*>/g, ' ')\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/&amp;/gi, '&')\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => { try { return String.fromCharCode(parseInt(hex, 16)); } catch (error) { return ' '; } })\n    .replace(/&#(\\d+);/g, (_, num) => { try { return String.fromCharCode(parseInt(num, 10)); } catch (error) { return ' '; } })\n    .replace(/\\s+/g, ' ')\n    .replace(/[\\u0000-\\u001F\\u007F]/g, '')\n    .trim()\n    .slice(0, maxLen);\n}\nfunction eventType(article) {\n  const text = clean([article.title, article.body, article.tags, article.categories].join(' '), 3000).toLowerCase();\n  if (/\\b(sec|cftc|regulat|lawsuit|court|ban|approval|approved|legal|compliance)\\b/.test(text)) return 'regulatory';\n  if (/\\b(etf|exchange traded fund)\\b/.test(text)) return 'etf';\n  if (/\\b(hack|exploit|breach|stolen|security)\\b/.test(text)) return 'security';\n  if (/\\b(mining|miner|hashrate)\\b/.test(text)) return 'mining';\n  if (/\\b(price|market|trading|rally|crash|volatility|bull|bear)\\b/.test(text)) return 'market';\n  return 'news';\n}\nconst parsed = data\n  .filter(article => article && article.published_on && article.title && article.url)\n  .filter(article => Number(article.published_on) >= stopTs)\n  .filter(article => !blockedSources.some(source => clean(article.source || article.source_info?.name || '').toLowerCase().includes(source)))\n  .map(article => {\n    const url = clean(article.url, 1200);\n    const key = url.toLowerCase().replace(/[#?].*$/, '');\n    if (seen.has(key)) return null;\n    seen.add(key);\n    const published = Number(article.published_on);\n    const title = clean(article.title, 500);\n    const body = clean(article.body || article.summary || title, 12000);\n    const source = clean(article.source_info?.name || article.source || 'CryptoCompare', 100);\n    return {\n      json: {\n        has_event: true,\n        event_ts: published,\n        event_date: new Date(published * 1000).toISOString(),\n        title,\n        content: body,\n        summary: clean(body || title, 700),\n        source,\n        url,\n        event_type: eventType(article),\n        next_cursor: 0,\n        oldest_ts: published,\n        batch_count: 0\n      }\n    };\n  })\n  .filter(Boolean)\n  .sort((a, b) => b.json.event_ts - a.json.event_ts);\nif (parsed.length === 0) {\n  const fallbackCursor = Math.max(stopTs, cursorTs - 86400);\n  return [{ json: { has_event: false, next_cursor: fallbackCursor, oldest_ts: null, batch_count: 0, reason: response.Message || 'No usable BTC news returned for cursor.' } }];\n}\nconst oldestTs = Math.min(...parsed.map(item => item.json.event_ts));\nconst nextCursor = Math.max(stopTs, oldestTs - 1);\nfor (const item of parsed) {\n  item.json.next_cursor = nextCursor;\n  item.json.oldest_ts = oldestTs;\n  item.json.batch_count = parsed.length;\n}\nreturn parsed;"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "Has Events?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1820,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "has-event",
+              "leftValue": "={{ $json.has_event }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Prepare Cursor Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const meta = $('Parse News').first().json || {};\nconst nextCursor = Number(meta.next_cursor || meta.event_ts || 1483228800);\nconst stopTs = Number($('Calculate Request').first().json.stop_ts || 1483228800);\nconst boundedCursor = Math.max(stopTs, nextCursor);\nconst batchCount = Number(meta.batch_count || 0);\nconst oldestTs = meta.oldest_ts ? Number(meta.oldest_ts) : null;\nconst oldestSql = Number.isFinite(oldestTs) ? String(oldestTs) : 'NULL';\nconst sql = `UPDATE historical_news_cursor SET cursor_ts = GREATEST(stop_ts, ${boundedCursor}), last_updated = NOW(), last_batch_count = ${batchCount}, last_oldest_ts = ${oldestSql} WHERE id = 'cryptocompare_btc_news_only'; SELECT cursor_ts::BIGINT AS cursor_ts, to_char(to_timestamp(cursor_ts) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS cursor_utc, last_batch_count, last_oldest_ts FROM historical_news_cursor WHERE id = 'cryptocompare_btc_news_only';`;\nreturn [{ json: { update_cursor_sql: sql, next_cursor: boundedCursor, batch_count: batchCount, oldest_ts: oldestTs } }];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Update Cursor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2600,
+        220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.update_cursor_sql }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Build Event Insert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        500
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const article = $input.first().json || {};\nfunction sqlText(value) {\n  if (value === null || value === undefined || value === '') return 'NULL';\n  return \"'\" + String(value).replace(/'/g, \"''\") + \"'\";\n}\nconst insertSql = `INSERT INTO events (event_date, title, content, source, url, event_type, summary) VALUES (${sqlText(article.event_date)}::timestamp, ${sqlText(article.title)}, ${sqlText(article.content)}, ${sqlText(article.source)}, ${sqlText(article.url)}, ${sqlText(article.event_type)}, ${sqlText(article.summary)}) ON CONFLICT (url) DO UPDATE SET event_date = EXCLUDED.event_date, title = EXCLUDED.title, content = COALESCE(EXCLUDED.content, events.content), source = EXCLUDED.source, event_type = EXCLUDED.event_type, summary = COALESCE(EXCLUDED.summary, events.summary);`;\nreturn [{ json: { insert_sql: insertSql, title: article.title, url: article.url, event_date: article.event_date, source: article.source, event_type: article.event_type, next_cursor: article.next_cursor, batch_count: article.batch_count, oldest_ts: article.oldest_ts } }];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Insert Event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2600,
+        500
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.insert_sql }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Loop Articles",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2080,
+        340
+      ],
+      "parameters": {
+        "batchSize": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Every 10 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Sticky Note f8b0c5d3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        170
+      ],
+      "parameters": {
+        "content": "## BTC Historical News Collector\n\nNo GDELT and no Binance in this phase.\n\nSource: CCData/CryptoCompare news endpoint, BTC category, historical lTs cursor.\n\nEach run pulls one historical page, cleans and deduplicates articles, stores event_date/title/content/source/url/event_type/summary into events, then moves historical_news_cursor backward.\n\nCursor id: cryptocompare_btc_news_only. Stop: 2017-01-01 UTC.",
+        "color": 4,
+        "width": 560,
+        "height": 340
+      }
+    }
+  ],
+  "connections": {
+    "Manual Backfill Run": {
+      "main": [
+        [
+          {
+            "node": "Initialize Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Cursor": {
+      "main": [
+        [
+          {
+            "node": "Calculate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Request": {
+      "main": [
+        [
+          {
+            "node": "Reached 2017?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reached 2017?": {
+      "main": [
+        [
+          {
+            "node": "Collector Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch CryptoCompare News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch CryptoCompare News": {
+      "main": [
+        [
+          {
+            "node": "Parse News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse News": {
+      "main": [
+        [
+          {
+            "node": "Has Events?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Events?": {
+      "main": [
+        [
+          {
+            "node": "Loop Articles",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Cursor Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Cursor Update": {
+      "main": [
+        [
+          {
+            "node": "Update Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Event Insert": {
+      "main": [
+        [
+          {
+            "node": "Insert Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Event": {
+      "main": [
+        [
+          {
+            "node": "Loop Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Articles": {
+      "main": [
+        [
+          {
+            "node": "Prepare Cursor Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Event Insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 10 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Initialize Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

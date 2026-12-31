@@ -1,0 +1,733 @@
+{
+  "name": "backup na github misttxd",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Execute workflow",
+      "position": [
+        27952,
+        4944
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Set date",
+      "position": [
+        28176,
+        5088
+      ],
+      "type": "n8n-nodes-base.dateTime",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "formatDate",
+        "date": "={{ $json.currentDate }}",
+        "format": "custom",
+        "customFormat": "dd-MM-yyyy/H:mm",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Format date",
+      "position": [
+        28400,
+        5088
+      ],
+      "type": "n8n-nodes-base.dateTime",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "commitDate",
+              "value": "={{ $json.formattedDate }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Set commit date",
+      "position": [
+        28624,
+        5088
+      ],
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "filters": {},
+        "requestOptions": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Retrieve workflows [N8N]",
+      "position": [
+        28848,
+        5088
+      ],
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\nconst sensitiveKeys = [\n  // Auth & Secrets\n  'apikey', 'api_key', 'key', 'token', 'accesstoken', 'access_token',\n  'refreshtoken', 'refresh_token', 'secret', 'secretkey', 'secret_key',\n  'password', 'passwd', 'pwd', 'pass', 'privatekey', 'private_key',\n  'bearertoken', 'bearer_token', 'authtoken', 'auth_token',\n  'sessiontoken', 'session_token', 'sessionid', 'session_id',\n  'clientsecret', 'client_secret', 'appsecret', 'app_secret',\n  'encryptionkey', 'encryption_key', 'signingkey', 'signing_key',\n  'sshkey', 'ssh_key', 'id_rsa', 'cert', 'certificate', 'ssl',\n  // IDs & Accounts\n  'chatid', 'chat_id', 'userid', 'user_id', 'username', 'user_name',\n  'login', 'user', 'account', 'accountid', 'account_id', 'accountsid', 'account_sid',\n  'authsid', 'clientid', 'client_id', 'tenant', 'tenantid', 'tenant_id',\n  'subscription', 'subscriptionid', 'subscription_id', 'organization',\n  'orgid', 'org_id', 'teamid', 'team_id', 'workspaceid', 'workspace_id',\n  'guildid', 'channelid', 'messageid', 'conversationid',\n  // Personal Data\n  'email', 'mail', 'test_email', 'testemail', 'client_email',\n  'phone', 'phonenumber', 'phone_number', 'mobile', 'address',\n  'firstname', 'lastname', 'fullname', 'birthdate', 'ssn',\n  // Infrastructure & URLs\n  'webhook', 'webhookurl', 'webhook_url', 'url', 'uri', 'domain', 'host',\n  'hostname', 'port', 'ip', 'ipaddress', 'ip_address', 'server',\n  'database', 'dbname', 'db_name', 'connectionstring', 'connection_string',\n  'db_url', 'database_url', 'bucket', 's3_bucket', 'slug',\n  'sheetid', 'spreadsheetid', 'fileid', 'folderid'\n];\n\nconst alwaysClearKeys = ['instanceid', 'webhookid', 'authors'];\n\nfunction sanitize(obj) {\n  if (typeof obj !== 'object' || obj === null) return obj;\n  if (Array.isArray(obj)) return obj.map(item => sanitize(item));\n  \n  const result = {};\n  for (const key in obj) {\n    const value = obj[key];\n    const keyLower = key.toLowerCase();\n    \n    if (alwaysClearKeys.includes(keyLower)) { \n      result[key] = typeof value === 'string' ? '' : (Array.isArray(value) ? [] : ''); \n      continue; \n    }\n    \n    // Robust credentials clearing\n    if (keyLower === 'credentials') {\n      result[key] = {};\n      if (value && typeof value === 'object') {\n        for (const credName in value) {\n             result[key][credName] = { id: '', name: '' };\n        }\n      }\n      continue;\n    }\n    \n    const isSensitive = sensitiveKeys.some(sk => keyLower.includes(sk));\n    if (isSensitive && (typeof value === 'string' || typeof value === 'number')) {\n      if (keyLower.includes('chatid')) result[key] = 'REPLACE_CHAT_OR_WEBHOOK_ID';\n      else if (keyLower.includes('phone')) result[key] = 'YOUR_PHONE';\n      else if (keyLower.includes('email') || keyLower.includes('mail')) result[key] = 'YOUR_EMAIL';\n      else if (keyLower.includes('webhook')) result[key] = 'YOUR_WEBHOOK_URL';\n      else if (keyLower.includes('url') || keyLower.includes('uri')) result[key] = 'https://example.invalid/resource';\n      else if (keyLower.includes('token') || keyLower.includes('key') || keyLower.includes('secret') || keyLower.includes('pass')) result[key] = 'YOUR_SECRET';\n      else result[key] = 'YOUR_' + key.toUpperCase();\n      continue;\n    }\n    \n    result[key] = typeof value === 'object' ? sanitize(value) : value;\n  }\n  return result;\n}\n\nfor (const item of items) {\n  const isArchived = item.json.isArchived || item.json.archived || item.json.meta?.isArchived;\n  if (isArchived) continue;\n  \n  const deepCopy = JSON.parse(JSON.stringify(item.json));\n  const sanitizedWorkflow = sanitize(deepCopy);\n    \n  if (sanitizedWorkflow.tags) sanitizedWorkflow.tags = [];\n  \n  const sanitizedBase64 = Buffer.from(JSON.stringify(sanitizedWorkflow, null, 2)).toString('base64');\n  const fullBase64 = Buffer.from(JSON.stringify(item.json, null, 2)).toString('base64');\n  const fileName = item.json.name.replace(/\\s+/g, '-').toLowerCase() + '.json';\n  \n  results.push({\n    json: {\n      fileName: fileName,\n      contentSanitized: sanitizedBase64,\n      contentFull: fullBase64,\n      originalName: item.json.name\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Prepare for GitHub",
+      "position": [
+        29072,
+        5088
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Split to single items",
+      "position": [
+        29328,
+        5072
+      ],
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "edit",
+        "owner": {
+          "__rl": true,
+          "value": "REPLACE_OWNER",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "REPLACE_REPOSITORY",
+          "mode": "name"
+        },
+        "filePath": "={{ $json.fileName }}",
+        "fileContent": "={{ $json.contentSanitized }}",
+        "commitMessage": "=backup-{{ $node['Set commit date'].json.commitDate }}"
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "Try Update [PUBLIC]",
+      "position": [
+        29520,
+        4896
+      ],
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.error !== undefined }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Update failed? [PUBLIC]",
+      "position": [
+        29744,
+        4896
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "owner": {
+          "__rl": true,
+          "value": "REPLACE_OWNER",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "REPLACE_REPOSITORY",
+          "mode": "name"
+        },
+        "filePath": "={{ $('Split to single items').item.json.fileName }}",
+        "fileContent": "={{ $('Split to single items').item.json.contentSanitized }}",
+        "commitMessage": "=backup-{{ $node['Set commit date'].json.commitDate }}"
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Create file [PUBLIC]",
+      "position": [
+        29968,
+        4816
+      ],
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "edit",
+        "owner": {
+          "__rl": true,
+          "value": "REPLACE_OWNER",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "REPLACE_REPOSITORY",
+          "mode": "name"
+        },
+        "filePath": "={{ $('Split to single items').item.json.fileName }}",
+        "fileContent": "={{ $('Split to single items').item.json.contentFull }}",
+        "commitMessage": "=backup-{{ $node['Set commit date'].json.commitDate }}"
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Try Update [PRIVATE]",
+      "position": [
+        30192,
+        4864
+      ],
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.error !== undefined }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Update failed? [PRIVATE]",
+      "position": [
+        30416,
+        4864
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "owner": {
+          "__rl": true,
+          "value": "REPLACE_OWNER",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "REPLACE_REPOSITORY",
+          "mode": "name"
+        },
+        "filePath": "={{ $('Split to single items').item.json.fileName }}",
+        "fileContent": "={{ $('Split to single items').item.json.contentFull }}",
+        "commitMessage": "=backup-{{ $node['Set commit date'].json.commitDate }}"
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Create file [PRIVATE]",
+      "position": [
+        30720,
+        5040
+      ],
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "content": "## PUBLIC Repo\\nTry Update → If fails → Create",
+        "height": 244,
+        "width": 840
+      },
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Sticky Note PUBLIC",
+      "position": [
+        29232,
+        4800
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## PRIVATE Repo\\nTry Update → If fails → Create",
+        "height": 452,
+        "width": 872,
+        "color": 3
+      },
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Sticky Note PRIVATE",
+      "position": [
+        30080,
+        4816
+      ],
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "daysInterval": "={{ Math.floor(Math.random() * (4 - 1 + 1)) + 1 }}",
+              "triggerAtHour": "={{ Math.floor(Math.random() * (10 - 1 + 1)) + 1 }}",
+              "triggerAtMinute": "={{ Math.floor(Math.random() * (59 - 1 + 1)) + 1 }}"
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "Schedule Trigger",
+      "position": [
+        27712,
+        5136
+      ],
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract minimal data for AI to save tokens\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  // Decode the sanitized workflow JSON from Base64\n  const binaryData = item.json.contentSanitized;\n  if (!binaryData) continue;\n  \n  let workflow;\n  try {\n    const jsonString = Buffer.from(binaryData, 'base64').toString('utf8');\n    workflow = JSON.parse(jsonString);\n  } catch (e) {\n    continue;\n  }\n  \n  // Skip archived\n  if (workflow.isArchived || workflow.archived) continue;\n\n  // SAFETY CHECK: Ensure nodes array exists\n  const nodes = Array.isArray(workflow.nodes) ? workflow.nodes : [];\n  \n  const nodeTypes = [...new Set(nodes.map(n => n.type))].join(', ');\n  \n  // Extract Sticky Notes content\n  const stickyNotes = nodes\n    .filter(n => n.type === 'n8n-nodes-base.stickyNote')\n    .map(n => n.parameters?.content || '')\n    .join('\\n---\\n');\n    \n  results.push({\n    json: {\n      id: workflow.id,\n      name: workflow.name,\n      node_types: nodeTypes,\n      documentation_notes: stickyNotes.substring(0, 1500), // Cap length\n      active: workflow.active\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "Minify for AI",
+      "position": [
+        27952,
+        5456
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Aggregate all batch results into one Master README\nconst items = $input.all();\nconst allSummaries = items.map(i => i.json.content).join('\\n\\n');\n\nconst masterReadme = `# 🤖 n8n Workflows Repository\n\nWelcome to my automated n8n workflows repository. \nThis documentation is **automatically generated** by AI after every backup.\n\n## 📂 Workflow Collection\n\n${allSummaries}\n\n---\n*Last Updated: ${new Date().toISOString()}*\n`;\n\nreturn [{\n  json: {\n    fileName: 'README.md',\n    content: masterReadme\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000018",
+      "name": "Aggregate Docs",
+      "position": [
+        28528,
+        5456
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "edit",
+        "owner": {
+          "__rl": true,
+          "value": "REPLACE_OWNER",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "REPLACE_REPOSITORY",
+          "mode": "name"
+        },
+        "filePath": "README.md",
+        "fileContent": "={{ $json.content }}",
+        "commitMessage": "Docs: Auto-update README"
+      },
+      "id": "00000000-0000-4000-8000-000000000019",
+      "name": "Try Update README",
+      "position": [
+        28752,
+        5456
+      ],
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "onError": "continueRegularOutput",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.error !== undefined }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000020",
+      "name": "Update failed? (README)",
+      "position": [
+        28976,
+        5456
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "owner": {
+          "__rl": true,
+          "value": "REPLACE_OWNER",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "REPLACE_REPOSITORY",
+          "mode": "name"
+        },
+        "filePath": "README.md",
+        "fileContent": "={{ $('Aggregate Docs').item.json.content }}",
+        "commitMessage": "Docs: Create Master README"
+      },
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "Create README",
+      "position": [
+        29200,
+        5456
+      ],
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "text": "={{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "=You are a technical documentation expert. Analyze the n8n workflow data provided by the user and generate a concise summary for a GitHub README.md file.\n\nOUTPUT FORMAT (Markdown):\n## [Workflow Name]\n**Status**: [Active/Inactive] | **Nodes**: [Key node types]\n[1-2 sentence description of what this workflow does based on its name and components]\n*Key Features:*\n- [Feature 1]\n- [Feature 2]\n---\n\nDo NOT include code blocks, just raw markdown. Keep it short."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        28176,
+        5456
+      ],
+      "id": "00000000-0000-4000-8000-000000000022",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        28192,
+        5680
+      ],
+      "id": "00000000-0000-4000-8000-000000000023",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "get",
+        "owner": {
+          "__rl": true,
+          "value": "REPLACE_OWNER",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "REPLACE_REPOSITORY",
+          "mode": "name"
+        }
+      },
+      "type": "n8n-nodes-base.githubTool",
+      "typeVersion": 1.1,
+      "position": [
+        28320,
+        5680
+      ],
+      "id": "00000000-0000-4000-8000-000000000024",
+      "name": "Get an issue in GitHub",
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Aggregate Docs": {
+      "main": [
+        [
+          {
+            "node": "Try Update README",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Try Update README": {
+      "main": [
+        [
+          {
+            "node": "Update failed? (README)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update failed? (README)": {
+      "main": [
+        [
+          {
+            "node": "Create README",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create file [PRIVATE]": {
+      "main": [
+        [
+          {
+            "node": "Split to single items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create file [PUBLIC]": {
+      "main": [
+        [
+          {
+            "node": "Try Update [PRIVATE]",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute workflow": {
+      "main": [
+        [
+          {
+            "node": "Set date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format date": {
+      "main": [
+        [
+          {
+            "node": "Set commit date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Minify for AI": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare for GitHub": {
+      "main": [
+        [
+          {
+            "node": "Split to single items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve workflows [N8N]": {
+      "main": [
+        [
+          {
+            "node": "Prepare for GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set commit date": {
+      "main": [
+        [
+          {
+            "node": "Retrieve workflows [N8N]",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set date": {
+      "main": [
+        [
+          {
+            "node": "Format date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split to single items": {
+      "main": [
+        [
+          {
+            "node": "Try Update [PUBLIC]",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Try Update [PRIVATE]": {
+      "main": [
+        [
+          {
+            "node": "Update failed? [PRIVATE]",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Try Update [PUBLIC]": {
+      "main": [
+        [
+          {
+            "node": "Update failed? [PUBLIC]",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update failed? [PRIVATE]": {
+      "main": [
+        [
+          {
+            "node": "Create file [PRIVATE]",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Split to single items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update failed? [PUBLIC]": {
+      "main": [
+        [
+          {
+            "node": "Create file [PUBLIC]",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Try Update [PRIVATE]",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Docs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get an issue in GitHub": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

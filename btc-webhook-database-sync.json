@@ -1,0 +1,77 @@
+{
+  "name": "BTC Webhook Database Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "insert-event",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $input.first().json || {};\nconst article = inputData.body || {};\n\nfunction clean(value, maxLen = 4000) {\n  return String(value || '')\n    .replace(/\\s+/g, ' ')\n    .replace(/[\\u0000-\\u001F\\u007F]/g, '')\n    .trim()\n    .slice(0, maxLen);\n}\n\nfunction sqlEscape(str) {\n  return String(str || '').replace(/'/g, \"''\");\n}\n\nconst event_date = clean(article.event_date);\nconst title = clean(article.title, 500);\nconst content = clean(article.content, 30000);\nconst source = clean(article.source, 100);\nconst url = clean(article.url, 1200);\nconst event_type = clean(article.event_type || 'news', 50);\nconst summary = clean(article.summary || title, 700);\n\nreturn [{\n  json: {\n    event_date,\n    title,\n    content,\n    source,\n    url,\n    event_type,\n    summary,\n    event_date_sql: sqlEscape(event_date),\n    title_sql: sqlEscape(title),\n    content_sql: sqlEscape(content),\n    source_sql: sqlEscape(source),\n    url_sql: sqlEscape(url),\n    event_type_sql: sqlEscape(event_type),\n    summary_sql: sqlEscape(summary)\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Process Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=INSERT INTO events (event_date, title, content, source, url, event_type, summary) VALUES ('{{ $json.event_date_sql }}'::timestamp, '{{ $json.title_sql }}', '{{ $json.content_sql }}', '{{ $json.source_sql }}', '{{ $json.url_sql }}', '{{ $json.event_type_sql }}', '{{ $json.summary_sql }}') ON CONFLICT (url) DO UPDATE SET event_date = EXCLUDED.event_date, title = EXCLUDED.title, content = COALESCE(EXCLUDED.content, events.content), source = EXCLUDED.source, event_type = EXCLUDED.event_type, summary = COALESCE(EXCLUDED.summary, events.summary)",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Insert PostgreSQL",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        750,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Process Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Event": {
+      "main": [
+        [
+          {
+            "node": "Insert PostgreSQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

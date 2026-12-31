@@ -1,0 +1,686 @@
+{
+  "name": "BTC Market Analyser - Ollama",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## BTC Market Analyser – Ollama (lokální LLM)\n\nWorkflow:\n1. Každou hodinu stáhne zprávy z 9 RSS zdrojů\n2. Filtruje zprávy z posledních 24h s klíčovými slovy BTC/crypto\n3. Stáhne aktuální cenu BTC z Binance API (inline)\n4. Lokální Ollama model provede analýzu sentimentu\n5. Výsledek uloží do JSON souboru na VPS\n\n⚠️ DŮLEŽITÉ: Před spuštěním nastav URL Ollama modelu!\nPokud máš Ollama lokálně na PC, musíš ji vystavit přes Cloudflare Tunnel nebo ngrok\na URL nastavit v nodu 'Ollama Model'.",
+        "height": 304,
+        "width": 640
+      },
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Info",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        848,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "RSS - Google News BTC",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "RSS - CoinTelegraph BTC",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "RSS - CoinTelegraph Price Analysis",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "RSS - NewsBTC",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "RSS - Bitcoinist",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "RSS - CryptoSlate",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "RSS - CryptoNews",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "RSS - CryptoBriefing",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "RSS - Action Forex",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 9
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Merge RSS",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        1952,
+        272
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "date-filter-btc",
+              "leftValue": "={{ new Date($json.pubDate || $json.isoDate).getTime() }}",
+              "rightValue": "={{ Date.now() - (24 * 60 * 60 * 1000) }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte",
+                "name": "filter.operator.gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Date Filter (24h)",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        2256,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "keyword-filter-btc",
+              "leftValue": "={{ $json.title.toLowerCase() }}",
+              "rightValue": "bitcoin|btc|crypto|market|price",
+              "operator": {
+                "type": "string",
+                "operation": "regex",
+                "name": "filter.operator.regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Keyword Filter",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        2544,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deduplikace, seřazení a příprava promptu pro Ollama\n// Také stáhne aktuální cenu BTC z Binance API\n\nconst items = $input.all();\n\n// --- Stažení BTC ceny ---\nlet btcPrice = 'N/A';\ntry {\n  const priceRes = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');\n  const priceData = await priceRes.json();\n  btcPrice = parseFloat(priceData.price).toLocaleString('en-US', { style: 'currency', currency: 'USD' });\n} catch (e) {\n  btcPrice = 'Nelze načíst';\n}\n\n// --- Deduplikace článků ---\nconst seen = new Set();\nconst unique = items.filter(item => {\n  const title = (item.json.title || '').toLowerCase().trim();\n  if (seen.has(title)) return false;\n  seen.add(title);\n  return true;\n});\n\n// Seřadit od nejnovějšího, vzít top 15\nconst sorted = unique.sort((a, b) => {\n  const dateA = new Date(a.json.pubDate || a.json.isoDate || 0);\n  const dateB = new Date(b.json.pubDate || b.json.isoDate || 0);\n  return dateB - dateA;\n}).slice(0, 15);\n\n// --- Formátování článků ---\nconst articles = sorted.map((item, i) => {\n  const d = item.json;\n  const title = d.title || 'Bez titulku';\n  const source = d.creator || d.author || d['dc:creator'] || 'Neznámý zdroj';\n  const date = d.pubDate || d.isoDate || 'Neznámé datum';\n  const content = (d.contentSnippet || d.content || d.description || '')\n    .replace(/<[^>]*>/g, '')\n    .substring(0, 400);\n  return `[${i + 1}] ${title}\\nZdroj: ${source} | Datum: ${date}\\nObsah: ${content}...`;\n}).join('\\n\\n---\\n\\n');\n\n// --- Finální prompt ---\nconst prompt = `Aktuální cena BTC: ${btcPrice}\\n\\nAnalyzuj následující zprávy z posledních 24 hodin a urči sentiment trhu:\\n\\n${articles}`;\n\nreturn [{\n  json: {\n    chatInput: prompt,\n    btcPrice: btcPrice,\n    articleCount: sorted.length,\n    totalArticles: items.length,\n    collectedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Prepare for Ollama",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2848,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list"
+        },
+        "table": {
+          "__rl": true,
+          "value": "events",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": 0,
+            "btc_price_at": 0,
+            "btc_price_4h": 0,
+            "btc_price_24h": 0,
+            "btc_price_72h": 0,
+            "change_4h": 0,
+            "change_24h": 0,
+            "change_72h": 0,
+            "collected_at": "={{ $json.collectedAt }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "collected_at",
+              "displayName": "collected_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_date",
+              "displayName": "event_date",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "content",
+              "displayName": "content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "btc_price_at",
+              "displayName": "btc_price_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "btc_price_4h",
+              "displayName": "btc_price_4h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "btc_price_24h",
+              "displayName": "btc_price_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "btc_price_72h",
+              "displayName": "btc_price_72h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "change_4h",
+              "displayName": "change_4h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "change_24h",
+              "displayName": "change_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "change_72h",
+              "displayName": "change_72h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "direction",
+              "displayName": "direction",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reaction_strength",
+              "displayName": "reaction_strength",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3184,
+        272
+      ],
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "Insert rows in a table"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS - Google News BTC",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - CoinTelegraph BTC",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - CoinTelegraph Price Analysis",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - NewsBTC",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - Bitcoinist",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - CryptoSlate",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - CryptoNews",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - CryptoBriefing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - Action Forex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - Google News BTC": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - CoinTelegraph BTC": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS - CoinTelegraph Price Analysis": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "RSS - NewsBTC": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "RSS - Bitcoinist": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "RSS - CryptoSlate": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "RSS - CryptoNews": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 6
+          }
+        ]
+      ]
+    },
+    "RSS - CryptoBriefing": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 7
+          }
+        ]
+      ]
+    },
+    "RSS - Action Forex": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS",
+            "type": "main",
+            "index": 8
+          }
+        ]
+      ]
+    },
+    "Merge RSS": {
+      "main": [
+        [
+          {
+            "node": "Date Filter (24h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Date Filter (24h)": {
+      "main": [
+        [
+          {
+            "node": "Keyword Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keyword Filter": {
+      "main": [
+        [
+          {
+            "node": "Prepare for Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare for Ollama": {
+      "main": [
+        [
+          {
+            "node": "Insert rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

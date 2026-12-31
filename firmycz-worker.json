@@ -1,0 +1,169 @@
+{
+  "name": "Example resource",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "🚀 Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "position": [
+        2064,
+        -400
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "📋 Scrape Business",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        2304,
+        -400
+      ],
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// N8N Code Node: Business Data Extractor for Firmy.cz\n// Verze 5.3 - Kompatibilni s n8n\n\nconst html = $json.data || '';\nconst businessUrl = $json.business_urls || '';\n\nfunction decodeEntities(text) {\n    if (!text) return text;\n    var result = text;\n\n    // Automatické dekódování hexadecimálních entit (&#x27; &#x2F; atd.)\n    result = result.replace(/&#x([0-9a-fA-F]+);/g, function (match, hex) {\n        return String.fromCharCode(parseInt(hex, 16));\n    });\n\n    // Automatické dekódování decimálních entit (&#39; &#160; atd.)\n    result = result.replace(/&#(\\d+);/g, function (match, dec) {\n        return String.fromCharCode(parseInt(dec, 10));\n    });\n\n    // Pojmenované HTML entity - běžné znaky\n    result = result.split('&apos;').join(\"'\");\n    result = result.split('&quot;').join('\"');\n    result = result.split('&lt;').join('<');\n    result = result.split('&gt;').join('>');\n    result = result.split('&nbsp;').join(' ');\n    result = result.split('&ndash;').join('–');\n    result = result.split('&mdash;').join('—');\n    result = result.split('&lsquo;').join(\"'\");\n    result = result.split('&rsquo;').join(\"'\");\n    result = result.split('&ldquo;').join('\"');\n    result = result.split('&rdquo;').join('\"');\n    result = result.split('&bull;').join('•');\n    result = result.split('&hellip;').join('…');\n    result = result.split('&copy;').join('©');\n    result = result.split('&reg;').join('®');\n    result = result.split('&trade;').join('™');\n    result = result.split('&euro;').join('€');\n    result = result.split('&pound;').join('£');\n    result = result.split('&yen;').join('¥');\n    result = result.split('&cent;').join('¢');\n    result = result.split('&deg;').join('°');\n    result = result.split('&plusmn;').join('±');\n    result = result.split('&times;').join('×');\n    result = result.split('&divide;').join('÷');\n    result = result.split('&frac12;').join('½');\n    result = result.split('&frac14;').join('¼');\n    result = result.split('&frac34;').join('¾');\n\n    // České a speciální znaky\n    result = result.split('&aacute;').join('á');\n    result = result.split('&Aacute;').join('Á');\n    result = result.split('&eacute;').join('é');\n    result = result.split('&Eacute;').join('É');\n    result = result.split('&iacute;').join('í');\n    result = result.split('&Iacute;').join('Í');\n    result = result.split('&oacute;').join('ó');\n    result = result.split('&Oacute;').join('Ó');\n    result = result.split('&uacute;').join('ú');\n    result = result.split('&Uacute;').join('Ú');\n    result = result.split('&yacute;').join('ý');\n    result = result.split('&Yacute;').join('Ý');\n    result = result.split('&scaron;').join('š');\n    result = result.split('&Scaron;').join('Š');\n    result = result.split('&uring;').join('ů');\n\n    // &amp; musí být na konci, protože jiné entity obsahují &\n    result = result.split('&amp;').join('&');\n\n    return result;\n}\n\nfunction tryParseJson(str) {\n    try { return JSON.parse(str); } catch (e) { return null; }\n}\n\nfunction getText(pattern) {\n    var match = html.match(pattern);\n    if (match && match[1]) {\n        var cleaned = match[1].replace(/<[^>]*>/g, '').trim();\n        return decodeEntities(cleaned);\n    }\n    return null;\n}\n\nfunction formatPhone(phone) {\n    if (!phone) return null;\n    var cleaned = phone.replace(/\\D/g, '');\n    if (cleaned.length === 9) return '+420' + cleaned;\n    if (cleaned.length === 12 && cleaned.startsWith('420')) return '+' + cleaned;\n    if (phone.startsWith('+420')) return phone.replace(/\\s/g, '');\n    return phone;\n}\n\nfunction isValidEmail(email) {\n    if (!email) return false;\n    return email.indexOf('firmy.cz') === -1;\n}\n\nfunction isValidWebsite(url) {\n    if (!url) return false;\n    var bad = ['analytics', 'doubleclick', 'gtm', 'pixel', 'firmy.cz', 'mapy.com'];\n    for (var i = 0; i < bad.length; i++) {\n        if (url.indexOf(bad[i]) !== -1) return false;\n    }\n    return true;\n}\n\nvar data = { contact: { phone: [], websites: [] } };\n\ndata.company_name = getText(/<h1[^>]*class=\"[^\"]*detailPrimaryTitle[^\"]*\"[^>]*>([\\s\\S]*?)<\\/h1>/i);\nif (!data.company_name) {\n    data.company_name = getText(/<h1[^>]*class=\"[^\"]*detailPrimaryTitle[^\"]*\"[^>]*content=\"([^\"]*)\"/i);\n}\n\nvar primaryPhone = getText(/<span[^>]*data-dot=\"origin-phone-number\"[^>]*>([\\s\\S]*?)<\\/span>/i);\nif (primaryPhone) {\n    data.contact.phone.push(formatPhone(primaryPhone));\n}\n\nvar jsonLdMatches = html.match(/<script type=\"application\\/ld\\+json\"[^>]*>([\\s\\S]*?)<\\/script>/gi) || [];\nvar jsonLdData = null;\n\nfor (var i = 0; i < jsonLdMatches.length; i++) {\n    var content = jsonLdMatches[i].replace(/<script[^>]*>|<\\/script>/gi, '');\n    var parsed = tryParseJson(content);\n    if (parsed && (parsed['@type'] === 'LocalBusiness' || parsed['@type'] === 'Restaurant')) {\n        jsonLdData = parsed;\n        break;\n    }\n}\n\nif (jsonLdData) {\n    if (!data.company_name) data.company_name = jsonLdData.name;\n    if (data.contact.phone.length === 0 && jsonLdData.telephone) {\n        data.contact.phone = [formatPhone(jsonLdData.telephone)];\n    }\n\n    var websites = [];\n    if (jsonLdData.url && isValidWebsite(jsonLdData.url)) websites.push(jsonLdData.url);\n    if (jsonLdData.sameAs && Array.isArray(jsonLdData.sameAs)) {\n        for (var j = 0; j < jsonLdData.sameAs.length; j++) {\n            if (isValidWebsite(jsonLdData.sameAs[j])) websites.push(jsonLdData.sameAs[j]);\n        }\n    }\n\n    var addr = jsonLdData.address || {};\n    var geo = jsonLdData.geo || {};\n\n    data.description = jsonLdData.description;\n    data.address = {\n        street: addr.streetAddress || null,\n        city: addr.addressLocality || null,\n        postal_code: addr.postalCode || null,\n        country: addr.addressCountry || null,\n        full_address: addr.streetAddress ? (addr.streetAddress + ', ' + (addr.addressLocality || '') + ' ' + (addr.postalCode || '')).trim() : null,\n        coordinates: { latitude: geo.latitude || null, longitude: geo.longitude || null }\n    };\n    data.contact.websites = [...new Set(websites)];\n    data.contact.email = jsonLdData.email && isValidEmail(jsonLdData.email) ? jsonLdData.email : null;\n    data.opening_hours = jsonLdData.openingHours || [];\n    data.business_url = businessUrl;\n}\n\nif (!data.description) {\n    data.description = getText(/<p[^>]*itemProp=\"description\"[^>]*>(.*?)<\\/p>/i);\n}\n\nvar ico = getText(/<h2[^>]*>IČO<\\/h2>[\\s\\S]*?<div[^>]*>(\\d+)/i);\nif (ico) data.ico = ico;\n\nif (!data.contact.email) {\n    var emailMatch = html.match(/mailto:([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,6})/i);\n    if (emailMatch && emailMatch[1] && isValidEmail(emailMatch[1])) {\n        data.contact.email = emailMatch[1];\n    }\n}\n\nif (!data.contact.websites || data.contact.websites.length === 0) {\n    var webMatch = html.match(/<a[^>]*data-dot=\"show-website\"[^>]*href=\"([^\"]*)\"/i);\n    if (webMatch && webMatch[1]) {\n        var cleanUrl = webMatch[1].split('?')[0];\n        if (isValidWebsite(cleanUrl)) data.contact.websites = [cleanUrl];\n    }\n}\n\nif (data.contact.phone) {\n    data.contact.phone = [...new Set(data.contact.phone.filter(function (p) { return p; }))];\n}\n\nreturn { json: data };\n"
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "🧹 Clean HTML",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2544,
+        -400
+      ],
+      "typeVersion": 2,
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Smart Filter & Format - Select best website and clean data\n// Kompatibilní s novým Clean HTML výstupem\nconst data = $json; // Přímo použijeme $json, ne $json.detailed_data\n\n// Helper function to score websites (higher score = better)\nconst scoreWebsite = (url) => {\n  if (!url) return 0;\n  \n  // Penalize social networks heavily\n  if (url.match(/(facebook|twitter|instagram|linkedin|youtube|tiktok)/i)) return 1;\n  \n  // Penalize subpages and files\n  if (url.match(/\\.(json|xml|pdf|jpg|png)$/i)) return 2;\n  if (url.includes('/prodejny/') || url.includes('/pobocky/')) return 3;\n  if (url.includes('/kontakt') || url.includes('/contact')) return 4;\n  \n  // Prefer main domain\n  const urlParts = url.replace(/https?:\\/\\//, '').split('/');\n  if (urlParts.length <= 2) return 10; // Main domain\n  if (urlParts.length === 3 && !urlParts[2]) return 10; // Main domain with trailing slash\n  \n  return 5; // Subpage but not social/file\n};\n\n// Find best website from available options\nlet bestWebsite = '';\nlet bestScore = 0;\n\nif (data.contact?.websites) {\n  data.contact.websites.forEach(url => {\n    const score = scoreWebsite(url);\n    if (score > bestScore) {\n      bestScore = score;\n      bestWebsite = url;\n    }\n  });\n}\n\n// If no good website found, try to extract domain from any URL\nif (!bestWebsite && data.contact?.websites?.length > 0) {\n  const firstUrl = data.contact.websites[0];\n  const domainMatch = firstUrl.match(/https?:\\/\\/([^.\\/]+\\.[^.\\/]+)/);\n  if (domainMatch) {\n    bestWebsite = `https://${domainMatch[1]}`;\n  }\n}\n\n// Extract social media links separately\nconst socialMedia = {};\nif (data.contact?.websites) {\n  data.contact.websites.forEach(url => {\n    if (url.includes('facebook.com')) socialMedia.facebook = url;\n    if (url.includes('instagram.com')) socialMedia.instagram = url;\n    if (url.includes('linkedin.com')) socialMedia.linkedin = url;\n    if (url.includes('twitter.com')) socialMedia.twitter = url;\n    if (url.includes('youtube.com')) socialMedia.youtube = url;\n  });\n}\n\n// Format final output for Google Sheets\nconst result = {\n  json: {\n    // Core data for Google Sheets\n    business_name: data.company_name || 'Unknown',\n    email: data.contact?.email || 'N/A',\n    phone: data.contact?.phone?.[0] || 'N/A',\n    website: bestWebsite || '',\n    business_url: data.business_url || '',\n    description: data.description || '',\n    street: data.address?.street || '',\n    city: data.address?.city || '',\n    postal_code: data.address?.postal_code || '',\n    full_address: data.address?.full_address || '',\n    ico: data.ico || '',\n    opening_hours: Array.isArray(data.opening_hours) ? data.opening_hours.join(', ') : (data.opening_hours || ''),\n    all_phones: data.contact?.phone ? data.contact.phone.join(', ') : '',\n    all_websites: data.contact?.websites ? data.contact.websites.join(', ') : '',\n    facebook: socialMedia.facebook || '',\n    instagram: socialMedia.instagram || '',\n    linkedin: socialMedia.linkedin || '',\n    twitter: socialMedia.twitter || '',\n    youtube: socialMedia.youtube || '',\n    latitude: data.address?.coordinates?.latitude || '',\n    longitude: data.address?.coordinates?.longitude || ''\n  }\n};\n\n// Log what we selected\nconsole.log(`Selected website: ${bestWebsite} (score: ${bestScore})`);\nconsole.log(`Found ${Object.keys(socialMedia).length} social media links`);\nconsole.log(`Available websites: ${JSON.stringify(data.contact?.websites || [])}`);\n\nreturn result;"
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "🎯 Smart Filter",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2784,
+        -400
+      ],
+      "typeVersion": 2,
+      "retryOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Append result as JSONL (JSON Lines) to shared file\n// Každý worker přidá jeden řádek do sdíleného souboru\nconst fs = require('fs');\n// Cesta k výstupnímu souboru - přijde z main workflow\nconst outputPath = $('🚀 Execute Workflow Trigger').first().json.output_file || '/home/node/scraper_results/firmycz_results.jsonl';\nconst data = $json;\ntry {\n  // Vytvoříme JSON řádek\n  const jsonLine = JSON.stringify(data) + '\\n';\n  \n  // Append do souboru (vytvoří pokud neexistuje)\n  fs.appendFileSync(outputPath, jsonLine, 'utf8');\n  \n  console.log(`✅ Appended data for: ${data.business_name}`);\n  \n  return {\n    json: {\n      success: true,\n      business_name: data.business_name,\n      file_path: outputPath\n    }\n  };\n} catch (error) {\n  console.error(`❌ Error appending to file: ${error.message}`);\n  \n  return {\n    json: {\n      success: false,\n      error: error.message,\n      business_name: data.business_name\n    }\n  };\n}"
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "💾 Append to JSONL",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        3024,
+        -400
+      ],
+      "typeVersion": 2,
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "content": "## Worker Subworkflow\nTento workflow je volán paralelně z hlavního workflow.\nKaždá instance zpracuje jednu firmu a přidá výsledek do sdíleného JSONL souboru.\n\n⚠️ **DŮLEŽITÉ**: Uprav cestu k souboru v nodu \"💾 Append to JSONL\" podle tvé n8n instalace!",
+        "height": 312,
+        "width": 1228
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        -544
+      ],
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "operation": "html",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2544,
+        -224
+      ],
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Convert to File"
+    }
+  ],
+  "connections": {
+    "🚀 Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "📋 Scrape Business",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Scrape Business": {
+      "main": [
+        [
+          {
+            "node": "🧹 Clean HTML",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🧹 Clean HTML": {
+      "main": [
+        [
+          {
+            "node": "🎯 Smart Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🎯 Smart Filter": {
+      "main": [
+        [
+          {
+            "node": "💾 Append to JSONL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

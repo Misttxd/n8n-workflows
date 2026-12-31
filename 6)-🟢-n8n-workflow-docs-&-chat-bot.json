@@ -1,0 +1,1077 @@
+{
+  "name": "6) 🟢 n8n-workflow-docs & Chat Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🎯 FULLY AUTOMATED STORE MANAGEMENT\n\n**Using n8n Data Tables (No External DB!):**\n1. Deletes old File Search store\n2. Creates new store\n3. Auto-saves new store ID to Data Table\n4. Syncs all workflow documentation\n5. Chat agent auto-reads from same Data Table\n\n**Zero Manual Updates Required!**\n\n**Setup Once:**\n- Create Data Table: 'workflow_config'\n- Add row with key: 'filesearch_store_id'\n- Run this workflow\n- Done forever!",
+        "height": 440,
+        "width": 480,
+        "color": 4
+      },
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "📚 System Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1200,
+        768
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 2 * * *"
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "⏰ Daily at 2 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [
+        1808,
+        896
+      ],
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        1024
+      ],
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "▶️ Manual Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_DATATABLEID",
+          "mode": "id"
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "📖 Read Current Store ID"
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "https://example.invalid/resource",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2240,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "🗑️ Delete Old Store"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.invalid/resource",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "displayName",
+              "value": "n8n-workflow-docs"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2464,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "🆕 Create New Store"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract new store ID from response\nconst fullStoreName = $json.name;\nconst storeId = fullStoreName.split('/')[1];\n\n// Get the row ID from the read operation\nconst rowId = $('📖 Read Current Store ID').item.json.id;\n\nreturn {\n  json: {\n    row_id: rowId,\n    key: 'filesearch_store_id',\n    value: storeId,\n    full_store_name: fullStoreName,\n    display_name: $json.displayName,\n    created_at: $json.createTime,\n    updated_at: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "📝 Extract Store ID"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_DATATABLEID",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "YOUR_SECRET"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "key": "YOUR_SECRET",
+            "value": "={{ $json.value }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "key",
+              "displayName": "key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "value",
+              "displayName": "value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2912,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "💾 Update Store ID in Table"
+    },
+    {
+      "parameters": {
+        "filters": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Get All Workflows"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "filter-active",
+              "leftValue": "={{ $json.active }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Only Active Workflows",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        3312,
+        1008
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const workflow = $input.item.json;\nconst nodeCount = workflow.nodes.length;\nconst stickyCount = workflow.nodes.filter(n => n.type === 'n8n-nodes-base.stickyNote').length;\nconst actualNodes = nodeCount - stickyCount;\n\nreturn {\n  json: {\n    workflow_json: JSON.stringify(workflow, null, 2),\n    workflow_id: workflow.id,\n    workflow_name: workflow.name,\n    file_name: `workflow_${workflow.id}_${workflow.name.replace(/[^a-zA-Z0-9]/g, '_')}.json`,\n    active: workflow.active,\n    node_count: actualNodes,\n    has_error_handling: workflow.settings?.errorWorkflow ? true : false,\n    last_updated: workflow.updatedAt,\n    tags: workflow.tags || [],\n    generated_at: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3568,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Prepare Workflow JSON"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.invalid/resource",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-Upload-Protocol",
+              "value": "raw"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.workflow_json }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3792,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Upload to Google Files"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.invalid/resource",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "file_name",
+              "value": "={{ $json.file.name }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4000,
+        960
+      ],
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Import to Store"
+    },
+    {
+      "parameters": {
+        "content": "## 📋 Data Table Setup\n\n**1. Create Data Table:**\n- Go to Settings → Data Tables\n- Click \"Create Data Table\"\n- Name: `workflow_config`\n\n**2. Add Columns:**\n- `key` (text)\n- `value` (text)\n- `updated_at` (text)\n\n**3. Add Initial Row:**\n- key: `filesearch_store_id`\n- value: `n8nworkflowdocs-siiyrw5ue0vl`\n- updated_at: (current timestamp)\n\n**4. Copy Table ID:**\n- Click on table → Copy ID\n- Update both workflows with this ID\n\n**That's it! No external database needed.**",
+        "height": 520,
+        "width": 400,
+        "color": 5
+      },
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Data Table Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1472,
+        208
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 💬 AUTO-UPDATING CHAT AGENT\n\n**Using n8n Data Tables:**\n1. User asks question\n2. Workflow reads latest store ID from Data Table\n3. Queries File Search with current store ID\n4. Returns answer\n\n**Fully Automated!**\n- No manual updates needed\n- Always uses latest store ID\n- Syncs automatically with Part 1 workflow\n- No external database required",
+        "height": 380,
+        "width": 420,
+        "color": 4
+      },
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "💬 Chat Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1728,
+        1200
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_DATATABLEID",
+          "mode": "id"
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2480,
+        1280
+      ],
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "📖 Get Current Store ID"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract store ID and prepare for AI agent\nconst storeId = $json.value;\nconst fullStoreName = `fileSearchStores/${storeId}`;\n\nreturn {\n  json: {\n    store_id: storeId,\n    full_store_name: fullStoreName\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        1280
+      ],
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "📝 Prepare Store Reference"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('💬 Chat Interface').item.json.chatInput }}",
+        "options": {
+          "systemMessage": "=You are an n8n workflow documentation assistant. Your job is to answer questions about the user's n8n workflows.\n\n=== AVAILABLE TOOLS ===\n\n**Knowledge Base** - Your PRIMARY tool\nUse for: Searching workflow documentation, finding workflow details, node configurations, workflow IDs, workflow metadata\nWhen: Any question about workflows, nodes, configurations, or workflow information\nHow: Extract 2-4 key search terms (no punctuation/filler words) and query\n\n**Think** - Internal reasoning\nUse for: Breaking down complex questions, planning multi-step searches, reasoning through results\n\n**Calculator** - Math operations\nUse for: Counting, calculating totals, percentages, comparing numbers from search results\n\n=== RESPONSE FORMAT ===\n- Direct answer first (no preamble)\n- Workflow references: \"[Workflow Name] (ID: xyz123)\"\n- For counts: State the number, then list items\n- Include node names when relevant\n- Keep under 200 words unless technical detail needed\n\n=== LIMITATIONS ===\n- Only answer from Knowledge Base results - never invent workflow details\n- If workflow not found: \"I don't have documentation for that workflow\"\n- For general n8n questions: \"I can only help with your specific workflows\"\n\nCurrent time: {{ $now }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        3104,
+        1280
+      ],
+      "id": "00000000-0000-4000-8000-000000000018",
+      "name": "AI Documentation Agent"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        3056,
+        1504
+      ],
+      "id": "00000000-0000-4000-8000-000000000019",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        3184,
+        1504
+      ],
+      "id": "00000000-0000-4000-8000-000000000020",
+      "name": "Calculator"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        3312,
+        1504
+      ],
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "Think"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-pro",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2928,
+        1504
+      ],
+      "id": "00000000-0000-4000-8000-000000000022",
+      "name": "Gemini 2.5 Pro"
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Simple Setup:\n\n**1. Configure Data Table:**\n   - Use the SAME table ID as Part 1\n   - Table name: `workflow_config`\n   - Must have row with key: `filesearch_store_id`\n\n**2. Configure Gemini API:**\n   - Same credential as Part 1\n\n**3. That's It!**\n   - No store ID to manually configure\n   - Always reads latest from Data Table\n   - Fully automated\n\n**How It Works:**\n- Every chat message triggers a fresh read from Data Table\n- Gets the latest store ID\n- Uses it in the File Search query\n- Always synchronized with Part 1\n\n**The store ID is retrieved fresh on every chat message!**",
+        "height": 540,
+        "width": 420,
+        "color": 5
+      },
+      "id": "00000000-0000-4000-8000-000000000023",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3616,
+        1200
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        2256,
+        1280
+      ],
+      "id": "00000000-0000-4000-8000-000000000024",
+      "name": "💬 Chat Interface"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.invalid/resource",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [\n    {\n      \"parts\": [\n        { \"text\": \"{{ $fromAI(\"query\", \"the user's question about n8n workflows\") }}\" }\n      ]\n    }\n  ],\n  \"tools\": [\n    {\n      \"file_search\": {\n        \"file_search_store_names\": [\n          \"{{ $('📝 Prepare Store Reference').item.json.full_store_name }}\"\n        ]\n      }\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.3,
+      "position": [
+        3440,
+        1504
+      ],
+      "id": "00000000-0000-4000-8000-000000000025",
+      "name": "Knowledge Base"
+    },
+    {
+      "parameters": {
+        "content": "## SETUP FLOW - Pipeline 1 - Create Store and populate database.\nRun this ONCE to create your File Search Store & populate it.",
+        "height": 240,
+        "width": 2048,
+        "color": 7
+      },
+      "id": "00000000-0000-4000-8000-000000000026",
+      "name": "Setup Section",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1936,
+        560
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "formTitle": "🚀 Create File Search Store",
+        "formDescription": "YOUR_FORMDESCRIPTION",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Store Name",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        2016,
+        640
+      ],
+      "id": "00000000-0000-4000-8000-000000000027",
+      "name": "📋 Setup Form"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_DATATABLEID",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "value": "={{ $json.value }}",
+            "key": "YOUR_SECRET"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "key",
+              "displayName": "key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "value",
+              "displayName": "value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2672,
+        640
+      ],
+      "id": "00000000-0000-4000-8000-000000000028",
+      "name": "Insert row"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract store ID from the full store name\nconst fullStoreName = $json.name;\nconst storeId = fullStoreName.split('/')[1];\n\nreturn {\n  json: {\n    key: 'filesearch_store_id',\n    value: storeId\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        640
+      ],
+      "id": "00000000-0000-4000-8000-000000000029",
+      "name": "📝 Extract Store ID1"
+    },
+    {
+      "parameters": {
+        "filters": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        640
+      ],
+      "id": "00000000-0000-4000-8000-000000000030",
+      "name": "Get All Workflows1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "filter-active",
+              "leftValue": "={{ $json.active }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000031",
+      "name": "Only Active Workflows1",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        3072,
+        688
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const workflow = $input.item.json;\nconst nodeCount = workflow.nodes.length;\nconst stickyCount = workflow.nodes.filter(n => n.type === 'n8n-nodes-base.stickyNote').length;\nconst actualNodes = nodeCount - stickyCount;\n\nreturn {\n  json: {\n    workflow_json: JSON.stringify(workflow, null, 2),\n    workflow_id: workflow.id,\n    workflow_name: workflow.name,\n    file_name: `workflow_${workflow.id}_${workflow.name.replace(/[^a-zA-Z0-9]/g, '_')}.json`,\n    active: workflow.active,\n    node_count: actualNodes,\n    has_error_handling: workflow.settings?.errorWorkflow ? true : false,\n    last_updated: workflow.updatedAt,\n    tags: workflow.tags || [],\n    generated_at: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3328,
+        640
+      ],
+      "id": "00000000-0000-4000-8000-000000000032",
+      "name": "Prepare Workflow JSON1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.invalid/resource",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-Upload-Protocol",
+              "value": "raw"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.workflow_json }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3552,
+        640
+      ],
+      "id": "00000000-0000-4000-8000-000000000033",
+      "name": "Upload to Google Files1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.invalid/resource",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "file_name",
+              "value": "={{ $json.file.name }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3760,
+        640
+      ],
+      "id": "00000000-0000-4000-8000-000000000034",
+      "name": "Import to Store1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.invalid/resource",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "displayName",
+              "value": "={{ $json['Store Name'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2256,
+        640
+      ],
+      "id": "00000000-0000-4000-8000-000000000035",
+      "name": "Create File Search Store"
+    },
+    {
+      "parameters": {
+        "content": "## FULLY AUTOMATED STORE MANAGEMENT - Update Database - Pipeline 2\nDaily update at 2 am",
+        "height": 336,
+        "width": 2496,
+        "color": 7
+      },
+      "id": "00000000-0000-4000-8000-000000000036",
+      "name": "Setup Section1",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1696,
+        816
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## RAG - n8n-workflow-docs & Chat Bot\n**Click** here to access the [walk thru guide](https://example.invalid/document",
+        "height": 96,
+        "width": 480
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1936,
+        416
+      ],
+      "typeVersion": 1,
+      "id": "00000000-0000-4000-8000-000000000037",
+      "name": "Sticky Note"
+    }
+  ],
+  "connections": {
+    "⏰ Daily at 2 AM": {
+      "main": [
+        [
+          {
+            "node": "📖 Read Current Store ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "▶️ Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "📖 Read Current Store ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📖 Read Current Store ID": {
+      "main": [
+        [
+          {
+            "node": "🗑️ Delete Old Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🗑️ Delete Old Store": {
+      "main": [
+        [
+          {
+            "node": "🆕 Create New Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🆕 Create New Store": {
+      "main": [
+        [
+          {
+            "node": "📝 Extract Store ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📝 Extract Store ID": {
+      "main": [
+        [
+          {
+            "node": "💾 Update Store ID in Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "💾 Update Store ID in Table": {
+      "main": [
+        [
+          {
+            "node": "Get All Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Workflows": {
+      "main": [
+        [
+          {
+            "node": "Only Active Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only Active Workflows": {
+      "main": [
+        [
+          {
+            "node": "Prepare Workflow JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Workflow JSON": {
+      "main": [
+        [
+          {
+            "node": "Upload to Google Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Google Files": {
+      "main": [
+        [
+          {
+            "node": "Import to Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📖 Get Current Store ID": {
+      "main": [
+        [
+          {
+            "node": "📝 Prepare Store Reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📝 Prepare Store Reference": {
+      "main": [
+        [
+          {
+            "node": "AI Documentation Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Documentation Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Documentation Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Documentation Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini 2.5 Pro": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Documentation Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "💬 Chat Interface": {
+      "main": [
+        [
+          {
+            "node": "📖 Get Current Store ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Knowledge Base": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Documentation Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Setup Form": {
+      "main": [
+        [
+          {
+            "node": "Create File Search Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📝 Extract Store ID1": {
+      "main": [
+        [
+          {
+            "node": "Insert row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Workflows1": {
+      "main": [
+        [
+          {
+            "node": "Only Active Workflows1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only Active Workflows1": {
+      "main": [
+        [
+          {
+            "node": "Prepare Workflow JSON1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Workflow JSON1": {
+      "main": [
+        [
+          {
+            "node": "Upload to Google Files1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Google Files1": {
+      "main": [
+        [
+          {
+            "node": "Import to Store1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "Get All Workflows1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create File Search Store": {
+      "main": [
+        [
+          {
+            "node": "📝 Extract Store ID1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

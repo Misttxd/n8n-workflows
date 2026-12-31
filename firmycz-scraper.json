@@ -1,0 +1,981 @@
+{
+  "name": "firmyCZ scraper",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// Přístup k datům ze vstupního nodu\nconst allData = items[0].json.data;\n\n// Set pro ukládání e-mailů, které jsme již viděli.\n// Set zajišťuje velmi rychlé vyhledávání.\nconst seenEmails = new Set();\n\n// Pole pro uložení unikátních (filtrovaných) záznamů.\nconst filteredOutput = [];\n\n// Projdeme každý záznam ve vstupních datech.\nfor (const item of allData) {\n  // Získáme e-mail a ořízneme případné bílé znaky na začátku/konci.\n  const email = item.email ? item.email.trim() : null;\n\n  // Zkontrolujeme, zda e-mail existuje a zda jsme ho ještě neviděli.\n  if (email && !seenEmails.has(email)) {\n    // Pokud je to nový unikátní e-mail:\n    // 1. Přidáme ho do setu, abychom ho příště poznali jako duplicitní.\n    seenEmails.add(email);\n    \n    // 2. Přidáme celý původní záznam do našeho filtrovaného výstupu.\n    filteredOutput.push(item);\n  }\n}\n\n// Vrátíme data ve formátu, kterému n8n rozumí pro další nody.\n// Výstup bude dostupný v dalším nodu jako `filtered_output`.\nreturn [{\n  json: {\n    filtered_output: filteredOutput\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        928
+      ],
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "da9bfac0-9d3c-46fa-8c7f-c3b09c83129c",
+              "name": "previousUrl",
+              "value": "={{ $('Initialize Loop').item.json.current_url }}&page={{ $('MAIN VAR 1').item.json.currentPage }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -48,
+        1136
+      ],
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "TMP VAR 2"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b893d58b-2b18-488b-97e9-d93467c1d901",
+              "name": "previousPage",
+              "value": "={{ $('MAIN VAR 1').first().json.currentPage }}",
+              "type": "number"
+            },
+            {
+              "id": "301814ef-3809-4c05-b2c2-04c220e133d2",
+              "name": "previousCollectedLinks",
+              "value": "={{ $json.collected_links }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -192,
+        1136
+      ],
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "TMP VAR 1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "72cd5c41-8c07-4684-9aa3-7d6251484567",
+              "name": "currentUrl",
+              "value": "={{ ($('TMP VAR 2').isExecuted) ? $('TMP VAR 2').first().json.previousUrl :  $('Initialize Loop').item.json.current_url}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1104,
+        1024
+      ],
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "MAIN VAR 2"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b893d58b-2b18-488b-97e9-d93467c1d901",
+              "name": "currentPage",
+              "value": "={{ ($('TMP VAR 1').isExecuted) ? $('TMP VAR 1').first().json.previousPage + 1 : $('Edit Fields').first().json.currentPage}} ",
+              "type": "number"
+            },
+            {
+              "id": "8f8b4922-5a57-4f4e-89af-db0c0308def6",
+              "name": "collectedLinks",
+              "value": "={{ ($('TMP VAR 1').isExecuted) ? $('TMP VAR 1').first().json.previousCollectedLinks : [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1296,
+        1104
+      ],
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "MAIN VAR 1"
+    },
+    {
+      "parameters": {
+        "content": "## city A term MUSÍ BÝT LOWER CASE CELÉ!!"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1872,
+        688
+      ],
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "batchSize": "=1",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "🔄 Split in Batches (1)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [
+        480,
+        1168
+      ],
+      "typeVersion": 3
+    },
+    {
+      "parameters": {
+        "amount": 0.1,
+        "unit": "seconds"
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "⏱️ Wait (Rate Limit)",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        800,
+        1136
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "📋 Scrape Business",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        976,
+        1136
+      ],
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "📦 Aggregate All Data",
+      "type": "n8n-nodes-base.aggregate",
+      "position": [
+        800,
+        928
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "filtered_output",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "📋 Split Aggregated Data",
+      "type": "n8n-nodes-base.itemLists",
+      "position": [
+        1344,
+        928
+      ],
+      "typeVersion": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "// N8N Code Node: Business Data Extractor for Firmy.cz\n// Verze 5.3 - Kompatibilni s n8n\n\nconst html = $json.data || '';\nconst businessUrl = $json.business_urls || '';\n\nfunction decodeEntities(text) {\n    if (!text) return text;\n    var result = text;\n\n    // Automatické dekódování hexadecimálních entit (&#x27; &#x2F; atd.)\n    result = result.replace(/&#x([0-9a-fA-F]+);/g, function (match, hex) {\n        return String.fromCharCode(parseInt(hex, 16));\n    });\n\n    // Automatické dekódování decimálních entit (&#39; &#160; atd.)\n    result = result.replace(/&#(\\d+);/g, function (match, dec) {\n        return String.fromCharCode(parseInt(dec, 10));\n    });\n\n    // Pojmenované HTML entity - běžné znaky\n    result = result.split('&apos;').join(\"'\");\n    result = result.split('&quot;').join('\"');\n    result = result.split('&lt;').join('<');\n    result = result.split('&gt;').join('>');\n    result = result.split('&nbsp;').join(' ');\n    result = result.split('&ndash;').join('–');\n    result = result.split('&mdash;').join('—');\n    result = result.split('&lsquo;').join(\"'\");\n    result = result.split('&rsquo;').join(\"'\");\n    result = result.split('&ldquo;').join('\"');\n    result = result.split('&rdquo;').join('\"');\n    result = result.split('&bull;').join('•');\n    result = result.split('&hellip;').join('…');\n    result = result.split('&copy;').join('©');\n    result = result.split('&reg;').join('®');\n    result = result.split('&trade;').join('™');\n    result = result.split('&euro;').join('€');\n    result = result.split('&pound;').join('£');\n    result = result.split('&yen;').join('¥');\n    result = result.split('&cent;').join('¢');\n    result = result.split('&deg;').join('°');\n    result = result.split('&plusmn;').join('±');\n    result = result.split('&times;').join('×');\n    result = result.split('&divide;').join('÷');\n    result = result.split('&frac12;').join('½');\n    result = result.split('&frac14;').join('¼');\n    result = result.split('&frac34;').join('¾');\n\n    // České a speciální znaky\n    result = result.split('&aacute;').join('á');\n    result = result.split('&Aacute;').join('Á');\n    result = result.split('&eacute;').join('é');\n    result = result.split('&Eacute;').join('É');\n    result = result.split('&iacute;').join('í');\n    result = result.split('&Iacute;').join('Í');\n    result = result.split('&oacute;').join('ó');\n    result = result.split('&Oacute;').join('Ó');\n    result = result.split('&uacute;').join('ú');\n    result = result.split('&Uacute;').join('Ú');\n    result = result.split('&yacute;').join('ý');\n    result = result.split('&Yacute;').join('Ý');\n    result = result.split('&scaron;').join('š');\n    result = result.split('&Scaron;').join('Š');\n    result = result.split('&uring;').join('ů');\n\n    // &amp; musí být na konci, protože jiné entity obsahují &\n    result = result.split('&amp;').join('&');\n\n    return result;\n}\n\nfunction tryParseJson(str) {\n    try { return JSON.parse(str); } catch (e) { return null; }\n}\n\nfunction getText(pattern) {\n    var match = html.match(pattern);\n    if (match && match[1]) {\n        var cleaned = match[1].replace(/<[^>]*>/g, '').trim();\n        return decodeEntities(cleaned);\n    }\n    return null;\n}\n\nfunction formatPhone(phone) {\n    if (!phone) return null;\n    var cleaned = phone.replace(/\\D/g, '');\n    if (cleaned.length === 9) return '+420' + cleaned;\n    if (cleaned.length === 12 && cleaned.startsWith('420')) return '+' + cleaned;\n    if (phone.startsWith('+420')) return phone.replace(/\\s/g, '');\n    return phone;\n}\n\nfunction isValidEmail(email) {\n    if (!email) return false;\n    return email.indexOf('firmy.cz') === -1;\n}\n\nfunction isValidWebsite(url) {\n    if (!url) return false;\n    var bad = ['analytics', 'doubleclick', 'gtm', 'pixel', 'firmy.cz', 'mapy.com'];\n    for (var i = 0; i < bad.length; i++) {\n        if (url.indexOf(bad[i]) !== -1) return false;\n    }\n    return true;\n}\n\nvar data = { contact: { phone: [], websites: [] } };\n\ndata.company_name = getText(/<h1[^>]*class=\"[^\"]*detailPrimaryTitle[^\"]*\"[^>]*>([\\s\\S]*?)<\\/h1>/i);\nif (!data.company_name) {\n    data.company_name = getText(/<h1[^>]*class=\"[^\"]*detailPrimaryTitle[^\"]*\"[^>]*content=\"([^\"]*)\"/i);\n}\n\nvar primaryPhone = getText(/<span[^>]*data-dot=\"origin-phone-number\"[^>]*>([\\s\\S]*?)<\\/span>/i);\nif (primaryPhone) {\n    data.contact.phone.push(formatPhone(primaryPhone));\n}\n\nvar jsonLdMatches = html.match(/<script type=\"application\\/ld\\+json\"[^>]*>([\\s\\S]*?)<\\/script>/gi) || [];\nvar jsonLdData = null;\n\nfor (var i = 0; i < jsonLdMatches.length; i++) {\n    var content = jsonLdMatches[i].replace(/<script[^>]*>|<\\/script>/gi, '');\n    var parsed = tryParseJson(content);\n    if (parsed && (parsed['@type'] === 'LocalBusiness' || parsed['@type'] === 'Restaurant')) {\n        jsonLdData = parsed;\n        break;\n    }\n}\n\nif (jsonLdData) {\n    if (!data.company_name) data.company_name = jsonLdData.name;\n    if (data.contact.phone.length === 0 && jsonLdData.telephone) {\n        data.contact.phone = [formatPhone(jsonLdData.telephone)];\n    }\n\n    var websites = [];\n    if (jsonLdData.url && isValidWebsite(jsonLdData.url)) websites.push(jsonLdData.url);\n    if (jsonLdData.sameAs && Array.isArray(jsonLdData.sameAs)) {\n        for (var j = 0; j < jsonLdData.sameAs.length; j++) {\n            if (isValidWebsite(jsonLdData.sameAs[j])) websites.push(jsonLdData.sameAs[j]);\n        }\n    }\n\n    var addr = jsonLdData.address || {};\n    var geo = jsonLdData.geo || {};\n\n    data.description = jsonLdData.description;\n    data.address = {\n        street: addr.streetAddress || null,\n        city: addr.addressLocality || null,\n        postal_code: addr.postalCode || null,\n        country: addr.addressCountry || null,\n        full_address: addr.streetAddress ? (addr.streetAddress + ', ' + (addr.addressLocality || '') + ' ' + (addr.postalCode || '')).trim() : null,\n        coordinates: { latitude: geo.latitude || null, longitude: geo.longitude || null }\n    };\n    data.contact.websites = [...new Set(websites)];\n    data.contact.email = jsonLdData.email && isValidEmail(jsonLdData.email) ? jsonLdData.email : null;\n    data.opening_hours = jsonLdData.openingHours || [];\n    data.business_url = businessUrl;\n}\n\nif (!data.description) {\n    data.description = getText(/<p[^>]*itemProp=\"description\"[^>]*>(.*?)<\\/p>/i);\n}\n\nvar ico = getText(/<h2[^>]*>IČO<\\/h2>[\\s\\S]*?<div[^>]*>(\\d+)/i);\nif (ico) data.ico = ico;\n\nif (!data.contact.email) {\n    var emailMatch = html.match(/mailto:([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,6})/i);\n    if (emailMatch && emailMatch[1] && isValidEmail(emailMatch[1])) {\n        data.contact.email = emailMatch[1];\n    }\n}\n\nif (!data.contact.websites || data.contact.websites.length === 0) {\n    var webMatch = html.match(/<a[^>]*data-dot=\"show-website\"[^>]*href=\"([^\"]*)\"/i);\n    if (webMatch && webMatch[1]) {\n        var cleanUrl = webMatch[1].split('?')[0];\n        if (isValidWebsite(cleanUrl)) data.contact.websites = [cleanUrl];\n    }\n}\n\nif (data.contact.phone) {\n    data.contact.phone = [...new Set(data.contact.phone.filter(function (p) { return p; }))];\n}\n\nreturn { json: data };\n"
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "🧹 Clean HTML1",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1344,
+        1136
+      ],
+      "typeVersion": 2,
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Smart Filter & Format - Select best website and clean data\n// Kompatibilní s novým Clean HTML výstupem\nconst data = $json; // Přímo použijeme $json, ne $json.detailed_data\n\n// Helper function to score websites (higher score = better)\nconst scoreWebsite = (url) => {\n  if (!url) return 0;\n  \n  // Penalize social networks heavily\n  if (url.match(/(facebook|twitter|instagram|linkedin|youtube|tiktok)/i)) return 1;\n  \n  // Penalize subpages and files\n  if (url.match(/\\.(json|xml|pdf|jpg|png)$/i)) return 2;\n  if (url.includes('/prodejny/') || url.includes('/pobocky/')) return 3;\n  if (url.includes('/kontakt') || url.includes('/contact')) return 4;\n  \n  // Prefer main domain\n  const urlParts = url.replace(/https?:\\/\\//, '').split('/');\n  if (urlParts.length <= 2) return 10; // Main domain\n  if (urlParts.length === 3 && !urlParts[2]) return 10; // Main domain with trailing slash\n  \n  return 5; // Subpage but not social/file\n};\n\n// Find best website from available options\nlet bestWebsite = '';\nlet bestScore = 0;\n\nif (data.contact?.websites) {\n  data.contact.websites.forEach(url => {\n    const score = scoreWebsite(url);\n    if (score > bestScore) {\n      bestScore = score;\n      bestWebsite = url;\n    }\n  });\n}\n\n// If no good website found, try to extract domain from any URL\nif (!bestWebsite && data.contact?.websites?.length > 0) {\n  const firstUrl = data.contact.websites[0];\n  const domainMatch = firstUrl.match(/https?:\\/\\/([^.\\/]+\\.[^.\\/]+)/);\n  if (domainMatch) {\n    bestWebsite = `https://${domainMatch[1]}`;\n  }\n}\n\n// Extract social media links separately\nconst socialMedia = {};\nif (data.contact?.websites) {\n  data.contact.websites.forEach(url => {\n    if (url.includes('facebook.com')) socialMedia.facebook = url;\n    if (url.includes('instagram.com')) socialMedia.instagram = url;\n    if (url.includes('linkedin.com')) socialMedia.linkedin = url;\n    if (url.includes('twitter.com')) socialMedia.twitter = url;\n    if (url.includes('youtube.com')) socialMedia.youtube = url;\n  });\n}\n\n// Format final output for Google Sheets\nconst result = {\n  json: {\n    // Core data for Google Sheets\n    business_name: data.company_name || 'Unknown',\n    email: data.contact?.email || 'N/A',\n    phone: data.contact?.phone?.[0] || 'N/A',\n    website: bestWebsite || '',\n    business_url: data.business_url || '',\n    description: data.description || '',\n    street: data.address?.street || '',\n    city: data.address?.city || '',\n    postal_code: data.address?.postal_code || '',\n    full_address: data.address?.full_address || '',\n    ico: data.ico || '',\n    opening_hours: Array.isArray(data.opening_hours) ? data.opening_hours.join(', ') : (data.opening_hours || ''),\n    all_phones: data.contact?.phone ? data.contact.phone.join(', ') : '',\n    all_websites: data.contact?.websites ? data.contact.websites.join(', ') : '',\n    facebook: socialMedia.facebook || '',\n    instagram: socialMedia.instagram || '',\n    linkedin: socialMedia.linkedin || '',\n    twitter: socialMedia.twitter || '',\n    youtube: socialMedia.youtube || '',\n    latitude: data.address?.coordinates?.latitude || '',\n    longitude: data.address?.coordinates?.longitude || ''\n  }\n};\n\n// Log what we selected\nconsole.log(`Selected website: ${bestWebsite} (score: ${bestScore})`);\nconsole.log(`Found ${Object.keys(socialMedia).length} social media links`);\nconsole.log(`Available websites: ${JSON.stringify(data.contact?.websites || [])}`);\n\nreturn result;"
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "🎯 Smart Filter1",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1552,
+        1184
+      ],
+      "typeVersion": 2,
+      "retryOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 0.3,
+        "unit": "seconds"
+      },
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Wait Between Pages",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        -336,
+        1136
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code Node: Extrakce odkazů z aktuální stránky + kontrola pokračování\n// Přidá nové odkazy ke stávajícím a rozhodne o pokračování\n\nconst html = $input.first().json.data || '';\nconst max_results = $('Edit Fields').first().json.maxResults ;\nvar currentPage =  $('MAIN VAR 1').first().json.currentPage || 1;\nconst city = $('Initialize Loop').first().json.city || '';\nconst term = $('Initialize Loop').first().json.term || '';\nvar existingLinks =$('MAIN VAR 1').first().json.collectedLinks ;\n\n\n// Detekce celkového počtu stránek\nconst pageDataRegex = /data-dot-data=\"{&quot;current&quot;:(\\d+),\\s*&quot;all&quot;:(\\d+)}\"/i;\nconst pageMatch = html.match(pageDataRegex);\nconst totalPages = pageMatch ? parseInt(pageMatch[2]) : 1;\n\n// Extrakce odkazů z aktuální stránky\nconst linkRegex = /<a\\s+class=\"titleLinkOverlay\"[^>]*?href=\"([^\"]*)\"/gi;\nlet matches;\n\nwhile ((matches = linkRegex.exec(html)) !== null) {\n  const url = matches[1];\n  if (existingLinks.length >= max_results) {\n      break;\n    }\n  if (url && url.startsWith('https://www.firmy.cz/detail/')) {\n    existingLinks.push(url);\n    // Přidaná podmínka pro ukončení cyklu\n    \n  }\n}\n\n// Kombinace se stávajícími odkazy + deduplikace\n//const allLinks = [...new Set([...existingLinks, ...newLinks])];\n\n// Rozhodnutí o pokračování\nconst hasEnoughLinks = existingLinks.length >= max_results;\nconst isLastPage = currentPage >= totalPages;\nconst shouldContinue = !hasEnoughLinks && !isLastPage;\n\nconsole.log(`🔍 PAGE ${currentPage}/${totalPages}: Found ${existingLinks.length} new links`);\nconsole.log(`📊 TOTAL: ${existingLinks.length} links (need ${max_results})`);\nconsole.log(`🎯 CONTINUE: ${shouldContinue ? 'YES' : 'NO'} (enough: ${hasEnoughLinks}, last: ${isLastPage})`);\n\n// Příprava pro další stránku nebo dokončení\nif (shouldContinue) {\n  const nextUrl = `https://www.firmy.cz/?q=${city}+${term}&page=${$('MAIN VAR 1').first().json.currentPage}`;\n  \n  return {\n    json: {\n      maxResults: max_results,\n      city: city,\n      term: term,\n      current_page: currentPage,\n      collected_links: existingLinks,\n      total_pages: totalPages,\n      finished: false,\n      current_url: nextUrl,\n\n      // Pro IF node\n      should_continue: true\n\n      \n    }\n  };\n} else {\n  // Dokončeno - aplikujeme finální limit\n  const finalLinks = existingLinks.slice(0, max_results);\n  \n  \n  return {\n    json: {\n      maxResults: max_results,\n      city: city,\n      term: term,\n      current_page: currentPage,\n      collected_links: existingLinks,\n      total_pages: totalPages,\n      finished: true,\n\n      // Pro IF node\n      should_continue: false,\n      \n      // Připravíme data pro původní strukturu\n      business_urls: finalLinks,\n      count: finalLinks.length,\n      total_found: existingLinks.length\n    }\n  };\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -704,
+        1024
+      ],
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Extract & Check Continue"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code Node: Inicializace pro multi-stránkové loopování\n// Připraví proměnné pro postupné scrapování stránek\n\n//const max_results = $json.maxResults || 10;\nconst city = ($input.first().json.city || '').trim().toLowerCase();\nconst term = ($input.first().json.term || '').trim().toLowerCase();\n\n// ✅ TATO ČÁST ŘEŠÍ TVŮJ POŽADAVEK\n// Spojí term a city, pouze pokud nejsou prázdné\nconst searchQuery = [term, city].filter(Boolean).join('+');\n\n\n// Inicializace loop proměnných [cite: 3]\nreturn {\n  json: {\n    // Config hodnoty\n    //maxResults: max_results,\n    city: city,\n    term: term,\n\n    // Loop proměnné\n    current_page: 1,\n    collected_links: [],\n    total_pages: 0,\n    finished: false,\n\n    // URL pro první stránku s opraveným skládáním\n    current_url: `https://www.firmy.cz/?q=${searchQuery}`\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1472,
+        1104
+      ],
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "Initialize Loop"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a3119cd0-b14b-4e3b-9533-89f8aa9b71bd",
+              "name": "city",
+              "value": "Example city",
+              "type": "string"
+            },
+            {
+              "id": "fc8ff6c7-105c-48c5-b1c4-b253c8d7a545",
+              "name": "term",
+              "value": "Example service",
+              "type": "string"
+            },
+            {
+              "id": "d5c14b05-6130-42dc-8bf2-e71b7da28cc3",
+              "name": "maxResults",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "b893d58b-2b18-488b-97e9-d93467c1d901",
+              "name": "currentPage",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "8f8b4922-5a57-4f4e-89af-db0c0308def6",
+              "name": "collectedLinks",
+              "value": "[]",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1664,
+        1104
+      ],
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "collected_links",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000018",
+      "name": "📋 Item Lists (Split URLs)",
+      "type": "n8n-nodes-base.itemLists",
+      "position": [
+        304,
+        1168
+      ],
+      "typeVersion": 3
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.should_continue }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equal"
+              }
+            },
+            {
+              "id": "febb8b92-e82c-488b-8c41-5e6a85bc0924",
+              "leftValue": "={{ $json.collected_links.length }}",
+              "rightValue": "={{ $json.maxResults }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "d2791567-92c2-4ecf-9d3b-c613351d3fce",
+              "leftValue": "={{ $json.current_page }}",
+              "rightValue": "={{ $json.total_pages + 1}}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000019",
+      "name": "🤔 Continue Loop?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        -512,
+        1024
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000020",
+      "name": "🔍 Scrape Current Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        -896,
+        1024
+      ],
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "🚀 Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "position": [
+        -1840,
+        1104
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## Part one",
+        "height": 496,
+        "width": 2096
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1904,
+        896
+      ],
+      "id": "00000000-0000-4000-8000-000000000022",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Part two",
+        "height": 496,
+        "width": 1552,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        256,
+        896
+      ],
+      "id": "00000000-0000-4000-8000-000000000023",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_DOCUMENTID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "REPLACE_SHEETNAME",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "business_name": "={{ $json.business_name }}",
+            "email": "YOUR_EMAIL",
+            "phone": "YOUR_PHONE",
+            "website": "={{ $json.website }}",
+            "business_url": "https://example.invalid/resource",
+            "description": "YOUR_DESCRIPTION",
+            "street": "={{ $json.street }}",
+            "city": "={{ $json.city }}",
+            "postal_code": "={{ $json.postal_code }}",
+            "full_address": "YOUR_FULL_ADDRESS",
+            "ico": "={{ $json.ico }}",
+            "opening_hours": "={{ $json.opening_hours }}",
+            "all_phones": "YOUR_PHONE",
+            "all_websites": "={{ $json.all_websites }}",
+            "facebook": "={{ $json.facebook }}",
+            "instagram": "={{ $json.instagram }}",
+            "linkedin": "={{ $json.linkedin }}",
+            "twitter": "={{ $json.twitter }}",
+            "youtube": "={{ $json.youtube }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "business_name",
+              "displayName": "business_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "website",
+              "displayName": "website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "business_url",
+              "displayName": "business_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "street",
+              "displayName": "street",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "city",
+              "displayName": "city",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "postal_code",
+              "displayName": "postal_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "full_address",
+              "displayName": "full_address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ico",
+              "displayName": "ico",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "opening_hours",
+              "displayName": "opening_hours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "all_phones",
+              "displayName": "all_phones",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "all_websites",
+              "displayName": "all_websites",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "facebook",
+              "displayName": "facebook",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "instagram",
+              "displayName": "instagram",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin",
+              "displayName": "linkedin",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "twitter",
+              "displayName": "twitter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "youtube",
+              "displayName": "youtube",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "latitude",
+              "displayName": "latitude",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "longitude",
+              "displayName": "longitude",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "useAppend": true
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000024",
+      "name": "💾 Save All to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        1600,
+        928
+      ],
+      "typeVersion": 4.4,
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "TMP VAR 2": {
+      "main": [
+        [
+          {
+            "node": "MAIN VAR 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TMP VAR 1": {
+      "main": [
+        [
+          {
+            "node": "TMP VAR 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MAIN VAR 2": {
+      "main": [
+        [
+          {
+            "node": "🔍 Scrape Current Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MAIN VAR 1": {
+      "main": [
+        [
+          {
+            "node": "MAIN VAR 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔄 Split in Batches (1)": {
+      "main": [
+        [
+          {
+            "node": "📦 Aggregate All Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "⏱️ Wait (Rate Limit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⏱️ Wait (Rate Limit)": {
+      "main": [
+        [
+          {
+            "node": "📋 Scrape Business",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Scrape Business": {
+      "main": [
+        [
+          {
+            "node": "🧹 Clean HTML1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📦 Aggregate All Data": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "📋 Split Aggregated Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Split Aggregated Data": {
+      "main": [
+        [
+          {
+            "node": "💾 Save All to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🧹 Clean HTML1": {
+      "main": [
+        [
+          {
+            "node": "🎯 Smart Filter1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🎯 Smart Filter1": {
+      "main": [
+        [
+          {
+            "node": "🔄 Split in Batches (1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Between Pages": {
+      "main": [
+        [
+          {
+            "node": "TMP VAR 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract & Check Continue": {
+      "main": [
+        [
+          {
+            "node": "🤔 Continue Loop?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Loop": {
+      "main": [
+        [
+          {
+            "node": "MAIN VAR 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Initialize Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Item Lists (Split URLs)": {
+      "main": [
+        [
+          {
+            "node": "🔄 Split in Batches (1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🤔 Continue Loop?": {
+      "main": [
+        [
+          {
+            "node": "📋 Item Lists (Split URLs)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Between Pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔍 Scrape Current Page": {
+      "main": [
+        [
+          {
+            "node": "Extract & Check Continue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🚀 Start": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

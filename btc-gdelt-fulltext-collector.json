@@ -1,0 +1,398 @@
+{
+  "name": "BTC GDELT Fulltext Collector",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        6752,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        6752,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cursor_date::text AS cursor_date FROM gdelt_cursor ORDER BY id DESC LIMIT 1",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Get Cursor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        7024,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst cursorData = items.length > 0 ? items[0].json : {};\n\nconst startDate = new Date(cursorData.cursor_date || '2017-01-01');\nstartDate.setHours(0, 0, 0, 0);\n\nconst endDate = new Date(startDate);\nendDate.setDate(endDate.getDate() + 7);\n\nconst today = new Date();\ntoday.setHours(0, 0, 0, 0);\n\nif (endDate > today) {\n  endDate.setTime(today.getTime());\n}\n\nconst formatGDELT = (d) => {\n  return d.getFullYear().toString()\n    + String(d.getMonth() + 1).padStart(2, '0')\n    + String(d.getDate()).padStart(2, '0')\n    + '000000';\n};\n\nconst formatISO = (d) => d.toISOString().split('T')[0];\nconst isDone = startDate >= today;\n\nreturn [{\n  json: {\n    start_date: formatISO(startDate),\n    end_date: formatISO(endDate),\n    gdelt_start: formatGDELT(startDate),\n    gdelt_end: formatGDELT(endDate),\n    next_cursor: formatISO(endDate),\n    is_done: isDone\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Calculate Week",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7264,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "done-check",
+              "leftValue": "={{ $json.is_done }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "name": "filter.operator.true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Check If Done",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7504,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "GDELT Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7744,
+        448
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json || {};\nconst weekData = $('Calculate Week').first().json;\nconst articles = response.articles || [];\n\nconst blockedDomains = [\n  'reddit.com',\n  'twitter.com',\n  'x.com',\n  'facebook.com',\n  'youtube.com',\n  't.co',\n  'bitcointalk.org'\n];\n\nfunction parseGDELTDate(dateStr) {\n  if (!dateStr) return null;\n  try {\n    const fixed = dateStr.replace(\n      /(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z/,\n      '$1-$2-$3T$4:$5:$6Z'\n    );\n    return new Date(fixed).toISOString();\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction clean(str, maxLen = 1000) {\n  return (str || '')\n    .replace(/\\s+/g, ' ')\n    .replace(/[\\u0000-\\u001F\\u007F]/g, '')\n    .trim()\n    .substring(0, maxLen);\n}\n\nconst filtered = articles\n  .filter(a => a && a.title && a.url)\n  .filter(a => clean(a.title).length >= 20)\n  .filter(a => clean(a.title).toLowerCase() !== 'untitled')\n  .filter(a => !blockedDomains.some(d => String(a.domain || '').toLowerCase().includes(d)))\n  .map(a => ({\n    json: {\n      event_date: parseGDELTDate(a.seendate),\n      title: clean(a.title, 500),\n      source: clean(a.domain || 'unknown', 100),\n      url: clean(a.url, 1200),\n      next_cursor: weekData.next_cursor,\n      has_article: true\n    }\n  }))\n  .filter(item => item.json.event_date && item.json.url);\n\nif (filtered.length === 0) {\n  return [{\n    json: {\n      has_article: false,\n      next_cursor: weekData.next_cursor,\n      reason: 'No usable articles from GDELT for this period.'\n    }\n  }];\n}\n\nreturn filtered;"
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Parse Articles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7984,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-article-check",
+              "leftValue": "={{ $json.has_article }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "name": "filter.operator.true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "Has Article?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8224,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; BTCResearchBot/1.0; academic research)"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Fetch Article HTML",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8464,
+        352
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json || {};\nconst articleData = $('Parse Articles').item.json;\n\nlet html = input.data || input.body || input;\nlet htmlStr = typeof html === 'string' ? html : JSON.stringify(html || '');\n\nfunction decodeEntities(text) {\n  return text\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/&amp;/gi, '&')\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/&apos;/gi, \"'\")\n    .replace(/&lt;/gi, '<')\n    .replace(/&gt;/gi, ' ')\n    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {\n      try { return String.fromCharCode(parseInt(hex, 16)); } catch(e) { return ' '; }\n    })\n    .replace(/&#(\\d+);/g, (_, num) => {\n      try { return String.fromCharCode(parseInt(num, 10)); } catch(e) { return ' '; }\n    });\n}\n\nfunction cleanText(text) {\n  return decodeEntities(text)\n    .replace(/\\s+/g, ' ')\n    .replace(/[\\u0000-\\u001F\\u007F]/g, '')\n    .trim();\n}\n\nfunction stripHtml(block) {\n  return cleanText(block\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<noscript[\\s\\S]*?<\\/noscript>/gi, ' ')\n    .replace(/<svg[\\s\\S]*?<\\/svg>/gi, ' ')\n    .replace(/<iframe[\\s\\S]*?<\\/iframe>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n  );\n}\n\nfunction getMetaDescription(html) {\n  const patterns = [\n    /<meta[^>]*name=[\"']description[\"'][^>]*content=[\"']([^\"']{40,800})[\"'][^>]*>/i,\n    /<meta[^>]*content=[\"']([^\"']{40,800})[\"'][^>]*name=[\"']description[\"'][^>]*>/i,\n    /<meta[^>]*property=[\"']og:description[\"'][^>]*content=[\"']([^\"']{40,800})[\"'][^>]*>/i,\n    /<meta[^>]*content=[\"']([^\"']{40,800})[\"'][^>]*property=[\"']og:description[\"'][^>]*>/i\n  ];\n\n  for (const p of patterns) {\n    const m = html.match(p);\n    if (m && m[1]) return cleanText(m[1]);\n  }\n\n  return '';\n}\n\nfunction extractByTag(html, tag) {\n  const regex = new RegExp(`<${tag}[^>]*>([\\\\s\\\\S]*?)<\\\\/${tag}>`, 'gi');\n  const parts = [];\n  let match;\n  while ((match = regex.exec(html)) !== null) {\n    const txt = stripHtml(match[1]);\n    if (txt.length > 60) parts.push(txt);\n  }\n  return parts.join('\\n\\n');\n}\n\nfunction extractArticleText(html) {\n  // 1) prefer <article>\n  let text = extractByTag(html, 'article');\n\n  // 2) fallback: common content containers\n  if (text.length < 800) {\n    const contentRegexes = [\n      /<main[^>]*>([\\s\\S]*?)<\\/main>/i,\n      /<div[^>]+class=[\"'][^\"']*(article|post|entry|content|story|body)[^\"']*[\"'][^>]*>([\\s\\S]*?)<\\/div>/i\n    ];\n\n    for (const r of contentRegexes) {\n      const m = html.match(r);\n      if (m) {\n        text = stripHtml(m[2] || m[1]);\n        if (text.length >= 800) break;\n      }\n    }\n  }\n\n  // 3) fallback: collect paragraphs\n  if (text.length < 800) {\n    text = extractByTag(html, 'p');\n  }\n\n  return cleanText(text);\n}\n\nlet articleText = extractArticleText(htmlStr);\nconst metaDescription = getMetaDescription(htmlStr);\n\nlet finalContent = articleText;\nlet extractionStatus = 'full_text';\n\nif (!finalContent || finalContent.length < 500) {\n  finalContent = metaDescription || articleData.title;\n  extractionStatus = metaDescription ? 'meta_description_fallback' : 'title_fallback';\n}\n\n// keep DB sane; enough for LLM context and embeddings, not endless HTML garbage\nfinalContent = finalContent.substring(0, 30000);\n\nfunction sqlEscape(str) {\n  return String(str || '').replace(/'/g, \"''\");\n}\n\nreturn [{\n  json: {\n    event_date: articleData.event_date,\n    title: articleData.title,\n    content: finalContent,\n    source: articleData.source,\n    url: articleData.url,\n    next_cursor: articleData.next_cursor,\n    content_length: finalContent.length,\n    extraction_status: extractionStatus,\n\n    event_date_sql: sqlEscape(articleData.event_date),\n    title_sql: sqlEscape(articleData.title),\n    content_sql: sqlEscape(finalContent),\n    source_sql: sqlEscape(articleData.source),\n    url_sql: sqlEscape(articleData.url)\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Extract Full Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8704,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ \"INSERT INTO events (event_date, title, content, source, url) VALUES ('\" + $json.event_date_sql + \"'::timestamp, '\" + $json.title_sql + \"', '\" + $json.content_sql + \"', '\" + $json.source_sql + \"', '\" + $json.url_sql + \"') ON CONFLICT (url) DO UPDATE SET content = EXCLUDED.content, title = EXCLUDED.title, source = EXCLUDED.source\" }}",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Insert Event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        8944,
+        352
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ \"UPDATE gdelt_cursor SET cursor_date = '\" + $('Calculate Week').first().json.next_cursor + \"'::date, last_updated = NOW() WHERE id = (SELECT MAX(id) FROM gdelt_cursor)\" }}",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Update Cursor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        9184,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Codex MCP OAuth test\n\nAdded by Codex through the n8n connection on 2026-05-27. If you can see this sticky note, workflow writes are working.",
+        "height": 180,
+        "width": 520,
+        "color": 4
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Codex MCP OAuth test",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        6784,
+        48
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Cursor": {
+      "main": [
+        [
+          {
+            "node": "Calculate Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Week": {
+      "main": [
+        [
+          {
+            "node": "Check If Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check If Done": {
+      "main": [
+        [],
+        [
+          {
+            "node": "GDELT Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GDELT Request": {
+      "main": [
+        [
+          {
+            "node": "Parse Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Articles": {
+      "main": [
+        [
+          {
+            "node": "Has Article?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Article?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Article HTML",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Article HTML": {
+      "main": [
+        [
+          {
+            "node": "Extract Full Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Full Text": {
+      "main": [
+        [
+          {
+            "node": "Insert Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Event": {
+      "main": [
+        [
+          {
+            "node": "Update Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

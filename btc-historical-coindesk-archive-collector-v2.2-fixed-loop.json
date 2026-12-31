@@ -1,0 +1,521 @@
+{
+  "name": "BTC Historical CoinDesk Archive Collector v2.2 Fixed Loop",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Manual Backfill Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1616,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO historical_archive_cursor (id, source, archive_year, archive_page, archive_offset, stop_year, page_size) VALUES ('coindesk_archive_btc', 'coindesk', 2017, 1, 0, EXTRACT(YEAR FROM NOW())::INTEGER, 10) ON CONFLICT (id) DO UPDATE SET stop_year = EXTRACT(YEAR FROM NOW())::INTEGER, archive_year = CASE WHEN historical_archive_cursor.stop_year <> EXTRACT(YEAR FROM NOW())::INTEGER OR historical_archive_cursor.archive_year < 2017 OR historical_archive_cursor.archive_year > EXTRACT(YEAR FROM NOW())::INTEGER THEN 2017 ELSE historical_archive_cursor.archive_year END, archive_page = CASE WHEN historical_archive_cursor.stop_year <> EXTRACT(YEAR FROM NOW())::INTEGER OR historical_archive_cursor.archive_year < 2017 OR historical_archive_cursor.archive_year > EXTRACT(YEAR FROM NOW())::INTEGER THEN 1 ELSE COALESCE(historical_archive_cursor.archive_page, 1) END, archive_offset = CASE WHEN historical_archive_cursor.stop_year <> EXTRACT(YEAR FROM NOW())::INTEGER OR historical_archive_cursor.archive_year < 2017 OR historical_archive_cursor.archive_year > EXTRACT(YEAR FROM NOW())::INTEGER THEN 0 ELSE historical_archive_cursor.archive_offset END, page_size = COALESCE(historical_archive_cursor.page_size, 10), last_updated = NOW(); SELECT id, source, archive_year, archive_page, archive_offset, stop_year, page_size FROM historical_archive_cursor WHERE id = 'coindesk_archive_btc';",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Initialize Archive Cursor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1904,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.first().json || {};\n\nconst nowYear = new Date().getUTCFullYear();\nconst stopYear = Number(row.stop_year || nowYear);\n\nlet archiveYear = Number(row.archive_year || 2017);\nlet archivePage = Number(row.archive_page || 1);\nlet archiveOffset = Number(row.archive_offset || 0);\n\nconst pageSize = Number(row.page_size || 10);\n\nif (!Number.isFinite(archiveYear) || archiveYear < 2017) archiveYear = 2017;\nif (!Number.isFinite(archivePage) || archivePage < 1) archivePage = 1;\nif (!Number.isFinite(archiveOffset) || archiveOffset < 0) archiveOffset = 0;\n\nconst isDone = archiveYear > stopYear;\n\nconst archiveUrl = archivePage === 1\n  ? `https://www.coindesk.com/sitemap/archive/${archiveYear}`\n  : `https://www.coindesk.com/sitemap/archive/${archiveYear}/${archivePage}`;\n\nreturn [{\n  json: {\n    is_done: isDone,\n    source: row.source || 'coindesk',\n    archive_year: archiveYear,\n    archive_page: archivePage,\n    archive_offset: archiveOffset,\n    stop_year: stopYear,\n    page_size: pageSize,\n    archive_url: archiveUrl\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Calculate Archive Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "done",
+              "leftValue": "={{ $json.is_done }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Reached 2017?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2416,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "type": "string",
+              "name": "message",
+              "id": "message",
+              "value": "CoinDesk archive cursor reached current year."
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Collector Complete",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2688,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "BTCResearchBot/1.0 academic archive backfill"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "outputPropertyName": "archive_html"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Fetch CoinDesk Archive Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2688,
+        1024
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const request = $('Calculate Archive Request').first().json;\nconst input = $input.first().json || {};\nlet html = input.archive_html ?? input.data ?? input.body ?? '';\nif (typeof html !== 'string') html = JSON.stringify(html || '');\n\nfunction decode(text) {\n  return String(text || '')\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/&amp;/gi, '&')\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/&apos;/gi, \"'\")\n    .replace(/&lt;/gi, '<')\n    .replace(/&gt;/gi, '>')\n    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => { try { return String.fromCharCode(parseInt(hex, 16)); } catch (error) { return ' '; } })\n    .replace(/&#(\\d+);/g, (_, num) => { try { return String.fromCharCode(parseInt(num, 10)); } catch (error) { return ' '; } });\n}\n\nfunction clean(text, maxLen = 1000) {\n  return decode(text)\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .replace(/[\\u0000-\\u001F\\u007F]/g, '')\n    .trim()\n    .slice(0, maxLen);\n}\n\nfunction absoluteUrl(href) {\n  if (!href) return '';\n  if (href.startsWith('http://') || href.startsWith('https://')) return href;\n  if (href.startsWith('/')) return 'https://www.coindesk.com' + href;\n  return '';\n}\n\nfunction eventType(title) {\n  const text = title.toLowerCase();\n  if (/\\b(sec|cftc|regulat|lawsuit|court|ban|approval|approved|legal|fca|finra|sanction|sanctions|crackdown|clarity act|tax reform|government|ministry|central bank|federal reserve)\\b/.test(text)) return 'regulatory';\n  if (/\\b(etf|etfs|exchange traded fund|futures)\\b/.test(text)) return 'etf';\n  if (/\\b(hack|exploit|breach|stolen|security|malware|attack)\\b/.test(text)) return 'security';\n  if (/\\b(mining|miner|hashrate)\\b/.test(text)) return 'mining';\n  if (/\\b(price|market|markets|trading|rally|crash|volatility|bull|bear|slide|slides|demand|outflow|outflows|inflow|inflows|buying|selling|holdings|coins|record high|all-time high)\\b/.test(text)) return 'market';\n  return 'news';\n}\n\nconst keyword = /\\b(bitcoin|btc|crypto|cryptocurrency|blockchain|coinbase|binance|kraken|sec|cftc|etf|stablecoin|tether|exchange|mining|miner|hack|exploit|ripple|xrp|ether|ethereum|litecoin)\\b/i;\nconst seen = new Set();\nconst all = [];\nconst anchorRegex = /<a\\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi;\nlet match;\n\nwhile ((match = anchorRegex.exec(html)) !== null) {\n  const url = absoluteUrl(decode(match[1])).toLowerCase().replace(/[#?].*$/, '');\n  const text = clean(match[2], 700);\n  const dateMatch = text.match(/(20\\d{2}-\\d{2}-\\d{2})\\s*$/);\n\n  if (!url || !dateMatch) continue;\n  if (!url.includes('coindesk.com/')) continue;\n\n  let title = clean(text.replace(dateMatch[1], ''), 500);\n  if (!title || title.length < 12 || !keyword.test(title + ' ' + url)) continue;\n\n  if (seen.has(url)) continue;\n  seen.add(url);\n\n  all.push({\n    title,\n    url,\n    event_date: dateMatch[1] + 'T12:00:00.000Z',\n    event_type: eventType(title)\n  });\n}\n\nconst archiveYear = Number(request.archive_year);\nconst archivePage = Number(request.archive_page || 1);\nconst offset = Number(request.archive_offset || 0);\nconst pageSize = Number(request.page_size || 10);\n\nconst selected = all.slice(offset, offset + pageSize);\n\nlet nextYear = archiveYear;\nlet nextPage = archivePage;\nlet nextOffset = offset;\n\nif (selected.length === 0) {\n  // Current archive page has no usable archive article links. Treat it as end of this year.\n  return [{\n    json: {\n      has_event: false,\n      archive_year: archiveYear,\n      archive_page: archivePage,\n      archive_total: all.length,\n      next_year: archiveYear + 1,\n      next_page: 1,\n      next_offset: 0,\n      batch_count: 0,\n      reason: 'No matching archive links on this archive page.'\n    }\n  }];\n}\n\nif (offset + selected.length >= all.length) {\n  nextPage = archivePage + 1;\n  nextOffset = 0;\n} else {\n  nextOffset = offset + selected.length;\n}\n\nreturn selected.map(article => ({\n  json: {\n    has_event: true,\n    source: 'CoinDesk',\n    archive_year: archiveYear,\n    archive_page: archivePage,\n    archive_offset: offset,\n    archive_total: all.length,\n    next_year: nextYear,\n    next_page: nextPage,\n    next_offset: nextOffset,\n    batch_count: selected.length,\n    ...article\n  }\n}));"
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Parse Archive Links",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2944,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "has-event",
+              "leftValue": "={{ $json.has_event }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "Has Archive Articles?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3200,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Archive Links').first().json || {};\nconst current = $('Calculate Archive Request').first().json || {};\n\nconst nextYear = Number(parsed.next_year ?? current.archive_year + 1);\nconst nextPage = Number(parsed.next_page ?? 1);\nconst nextOffset = Number(parsed.next_offset ?? 0);\nconst batchCount = Number(parsed.batch_count || 0);\nconst archiveTotal = Number(parsed.archive_total || 0);\n\nconst sql = `UPDATE historical_archive_cursor SET archive_year = ${nextYear}, archive_page = ${nextPage}, archive_offset = ${nextOffset}, last_updated = NOW(), last_batch_count = ${batchCount}, last_archive_total = ${archiveTotal} WHERE id = 'coindesk_archive_btc'; SELECT id, source, archive_year, archive_page, archive_offset, stop_year, page_size, last_batch_count, last_archive_total FROM historical_archive_cursor WHERE id = 'coindesk_archive_btc';`;\n\nreturn [{\n  json: {\n    update_cursor_sql: sql,\n    next_year: nextYear,\n    next_page: nextPage,\n    next_offset: nextOffset,\n    batch_count: batchCount,\n    archive_total: archiveTotal\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Prepare Cursor Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3728,
+        816
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.update_cursor_sql }}",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Update Archive Cursor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3984,
+        816
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "BTCResearchBot/1.0 academic archive backfill"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "outputPropertyName": "article_html"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Fetch Article HTML",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3728,
+        1104
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 1
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Polite Article Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3984,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const article = $('Loop Archive Articles').item.json || {};\nconst input = $input.first().json || {};\nlet html = input.article_html ?? input.data ?? input.body ?? '';\nif (typeof html !== 'string') html = JSON.stringify(html || '');\n\nfunction decode(text) {\n  return String(text || '')\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/&amp;/gi, '&')\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/&apos;/gi, \"'\")\n    .replace(/&lt;/gi, '<')\n    .replace(/&gt;/gi, '>')\n    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => { try { return String.fromCharCode(parseInt(hex, 16)); } catch (error) { return ' '; } })\n    .replace(/&#(\\d+);/g, (_, num) => { try { return String.fromCharCode(parseInt(num, 10)); } catch (error) { return ' '; } });\n}\n\nfunction clean(text, maxLen = 12000) {\n  return decode(text)\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<noscript[\\s\\S]*?<\\/noscript>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .replace(/[\\u0000-\\u001F\\u007F]/g, '')\n    .trim()\n    .slice(0, maxLen);\n}\n\nfunction trimBoilerplate(text) {\n  const markers = ['Disclosure & Polices', 'Disclosure & Policies', 'Disclosure and Policies', 'CoinDesk is an award-winning', 'Edited by'];\n  let out = String(text || '');\n  for (const marker of markers) {\n    const idx = out.toLowerCase().indexOf(marker.toLowerCase());\n    if (idx >= 0) out = out.slice(0, idx).trim();\n  }\n  return out;\n}\n\nfunction meta(patterns) {\n  for (const pattern of patterns) {\n    const m = html.match(pattern);\n    if (m && m[1]) return clean(m[1], 2000);\n  }\n  return '';\n}\n\nconst published = meta([\n  /\"datePublished\"\\s*:\\s*\"([^\"]+)\"/i,\n  /<meta[^>]+property=[\"']article:published_time[\"'][^>]+content=[\"']([^\"']+)[\"'][^>]*>/i,\n  /<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+property=[\"']article:published_time[\"'][^>]*>/i,\n  /<time[^>]+datetime=[\"']([^\"']+)[\"'][^>]*>/i\n]);\n\nconst description = meta([\n  /<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']+)[\"'][^>]*>/i,\n  /<meta[^>]+property=[\"']og:description[\"'][^>]+content=[\"']([^\"']+)[\"'][^>]*>/i,\n  /<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+property=[\"']og:description[\"'][^>]*>/i\n]);\n\nconst paragraphs = [];\nconst paragraphRegex = /<p\\b[^>]*>([\\s\\S]*?)<\\/p>/gi;\nlet match;\nwhile ((match = paragraphRegex.exec(html)) !== null && paragraphs.join(' ').length < 12000) {\n  const text = clean(match[1], 2000);\n  if (text.length > 40 && !/^Sign up|Subscribe|Read more/i.test(text)) paragraphs.push(text);\n}\n\nlet content = trimBoilerplate(clean(paragraphs.join('\\n\\n'), 12000));\nif (!content || content.length < 120) content = description || article.title;\n\nconst summary = clean(description || content || article.title, 700);\n\nfunction eventType(title, fallbackType) {\n  const text = title.toLowerCase();\n  if (/\\b(sec|cftc|regulat|lawsuit|court|ban|approval|approved|legal|fca|finra|sanction|sanctions|crackdown|clarity act|tax reform|government|ministry|central bank|federal reserve)\\b/.test(text)) return 'regulatory';\n  if (/\\b(etf|etfs|exchange traded fund|futures)\\b/.test(text)) return 'etf';\n  if (/\\b(hack|exploit|breach|stolen|security|malware|attack)\\b/.test(text)) return 'security';\n  if (/\\b(mining|miner|hashrate)\\b/.test(text)) return 'mining';\n  if (/\\b(price|market|markets|trading|rally|crash|volatility|bull|bear|slide|slides|demand|outflow|outflows|inflow|inflows|buying|selling|holdings|coins|record high|all-time high)\\b/.test(text)) return 'market';\n  return fallbackType || 'news';\n}\n\nfunction sqlText(value) {\n  if (value === null || value === undefined || value === '') return 'NULL';\n  return \"'\" + String(value).replace(/'/g, \"''\") + \"'\";\n}\n\nconst eventDate = published || article.event_date;\nconst event_type = eventType(article.title, article.event_type);\nconst publishedSource = published ? 'json_ld_datePublished' : null;\nconst publishedConfidence = published ? 'high' : 'low';\n\nconst insertSql = `INSERT INTO events (event_date, title, content, source, url, event_type, summary, published_at_exact, published_at_source, published_at_confidence, published_at_checked_at, published_at_error) VALUES (${sqlText(eventDate)}::timestamp, ${sqlText(article.title)}, ${sqlText(content)}, 'CoinDesk', ${sqlText(article.url)}, ${sqlText(event_type)}, ${sqlText(summary)}, ${published ? sqlText(eventDate) + '::timestamp' : 'NULL'}, ${sqlText(publishedSource)}, ${sqlText(publishedConfidence)}, NOW(), NULL) ON CONFLICT (url) DO UPDATE SET event_date = EXCLUDED.event_date, title = EXCLUDED.title, content = COALESCE(EXCLUDED.content, events.content), source = EXCLUDED.source, event_type = EXCLUDED.event_type, summary = COALESCE(EXCLUDED.summary, events.summary), published_at_exact = COALESCE(EXCLUDED.published_at_exact, events.published_at_exact), published_at_source = COALESCE(EXCLUDED.published_at_source, events.published_at_source), published_at_confidence = COALESCE(EXCLUDED.published_at_confidence, events.published_at_confidence), published_at_checked_at = COALESCE(EXCLUDED.published_at_checked_at, events.published_at_checked_at), published_at_error = NULL;`;\n\nconst priceSql = `WITH matched AS (SELECT e.id, p0.close AS price_at, p4.close AS price_4h, p24.close AS price_24h, p72.close AS price_72h FROM events e JOIN btc_prices p0 ON p0.open_time = date_trunc('hour', e.event_date) JOIN btc_prices p4 ON p4.open_time = date_trunc('hour', e.event_date + INTERVAL '4 hours') JOIN btc_prices p24 ON p24.open_time = date_trunc('hour', e.event_date + INTERVAL '24 hours') JOIN btc_prices p72 ON p72.open_time = date_trunc('hour', e.event_date + INTERVAL '72 hours') WHERE e.url = ${sqlText(article.url)}) UPDATE events e SET btc_price_at = m.price_at, btc_price_4h = m.price_4h, btc_price_24h = m.price_24h, btc_price_72h = m.price_72h, change_4h = ROUND(((m.price_4h - m.price_at) / m.price_at) * 100, 4), change_24h = ROUND(((m.price_24h - m.price_at) / m.price_at) * 100, 4), change_72h = ROUND(((m.price_72h - m.price_at) / m.price_at) * 100, 4), direction = CASE WHEN ((m.price_24h - m.price_at) / m.price_at) * 100 > 1 THEN 'up' WHEN ((m.price_24h - m.price_at) / m.price_at) * 100 < -1 THEN 'down' ELSE 'neutral' END, reaction_strength = CASE WHEN ABS(((m.price_24h - m.price_at) / m.price_at) * 100) < 1 THEN 'weak' WHEN ABS(((m.price_24h - m.price_at) / m.price_at) * 100) < 3 THEN 'medium' ELSE 'strong' END FROM matched m WHERE e.id = m.id;`;\n\nreturn [{\n  json: {\n    insert_sql: insertSql + ' ' + priceSql,\n    title: article.title,\n    url: article.url,\n    event_date: eventDate,\n    published_at_source: publishedSource,\n    published_at_confidence: publishedConfidence,\n    content_length: content.length,\n    event_type,\n    archive_year: article.archive_year,\n    archive_page: article.archive_page,\n    next_year: article.next_year,\n    next_page: article.next_page,\n    next_offset: article.next_offset,\n    archive_total: article.archive_total,\n    batch_count: article.batch_count\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Extract Article And Build Insert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4240,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.insert_sql }}",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Insert Event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4496,
+        1104
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Loop Archive Articles",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3488,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## BTC Historical CoinDesk Archive Collector v2.1\n\nPaginated CoinDesk archive collector.\n\nImportant: this workflow does not run DDL/ALTER TABLE on events. Required DB columns must be created once manually as postgres/root.\n\nCursor table: historical_archive_cursor. Cursor fields: archive_year, archive_page, archive_offset.\n\nFetches CoinDesk archive pages, extracts articles, stores events, then updates BTC reaction fields from local btc_prices.",
+        "height": 360,
+        "width": 580,
+        "color": 4
+      },
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "Sticky Note 04af6048",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2288,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "Every 10 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        1616,
+        816
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Backfill Run": {
+      "main": [
+        [
+          {
+            "node": "Initialize Archive Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Archive Cursor": {
+      "main": [
+        [
+          {
+            "node": "Calculate Archive Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Archive Request": {
+      "main": [
+        [
+          {
+            "node": "Reached 2017?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reached 2017?": {
+      "main": [
+        [
+          {
+            "node": "Collector Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch CoinDesk Archive Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch CoinDesk Archive Page": {
+      "main": [
+        [
+          {
+            "node": "Parse Archive Links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Archive Links": {
+      "main": [
+        [
+          {
+            "node": "Has Archive Articles?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Archive Articles?": {
+      "main": [
+        [
+          {
+            "node": "Loop Archive Articles",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Cursor Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Cursor Update": {
+      "main": [
+        [
+          {
+            "node": "Update Archive Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Article HTML": {
+      "main": [
+        [
+          {
+            "node": "Polite Article Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Polite Article Wait": {
+      "main": [
+        [
+          {
+            "node": "Extract Article And Build Insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Article And Build Insert": {
+      "main": [
+        [
+          {
+            "node": "Insert Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Event": {
+      "main": [
+        [
+          {
+            "node": "Loop Archive Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Archive Articles": {
+      "main": [
+        [
+          {
+            "node": "Fetch Article HTML",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Cursor Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 10 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Initialize Archive Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

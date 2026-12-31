@@ -1,0 +1,537 @@
+{
+  "name": "My Sub-workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Smart Filter & Format - Select best website and clean data\n// Kompatibilní s novým Clean HTML výstupem\nconst data = $json; // Přímo použijeme $json, ne $json.detailed_data\n\n// Helper function to score websites (higher score = better)\nconst scoreWebsite = (url) => {\n  if (!url) return 0;\n  \n  // Penalize social networks heavily\n  if (url.match(/(facebook|twitter|instagram|linkedin|youtube|tiktok)/i)) return 1;\n  \n  // Penalize subpages and files\n  if (url.match(/\\.(json|xml|pdf|jpg|png)$/i)) return 2;\n  if (url.includes('/prodejny/') || url.includes('/pobocky/')) return 3;\n  if (url.includes('/kontakt') || url.includes('/contact')) return 4;\n  \n  // Prefer main domain\n  const urlParts = url.replace(/https?:\\/\\//, '').split('/');\n  if (urlParts.length <= 2) return 10; // Main domain\n  if (urlParts.length === 3 && !urlParts[2]) return 10; // Main domain with trailing slash\n  \n  return 5; // Subpage but not social/file\n};\n\n// Find best website from available options\nlet bestWebsite = '';\nlet bestScore = 0;\n\nif (data.contact?.websites) {\n  data.contact.websites.forEach(url => {\n    const score = scoreWebsite(url);\n    if (score > bestScore) {\n      bestScore = score;\n      bestWebsite = url;\n    }\n  });\n}\n\n// If no good website found, try to extract domain from any URL\nif (!bestWebsite && data.contact?.websites?.length > 0) {\n  const firstUrl = data.contact.websites[0];\n  const domainMatch = firstUrl.match(/https?:\\/\\/([^.\\/]+\\.[^.\\/]+)/);\n  if (domainMatch) {\n    bestWebsite = `https://${domainMatch[1]}`;\n  }\n}\n\n// Extract social media links separately\nconst socialMedia = {};\nif (data.contact?.websites) {\n  data.contact.websites.forEach(url => {\n    if (url.includes('facebook.com')) socialMedia.facebook = url;\n    if (url.includes('instagram.com')) socialMedia.instagram = url;\n    if (url.includes('linkedin.com')) socialMedia.linkedin = url;\n    if (url.includes('twitter.com')) socialMedia.twitter = url;\n    if (url.includes('youtube.com')) socialMedia.youtube = url;\n  });\n}\n\n// Format final output for Google Sheets\nconst result = {\n  json: {\n    // Core data for Google Sheets\n    business_name: data.company_name || 'Unknown',\n    email: data.contact?.email || 'N/A',\n    phone: data.contact?.phone?.[0] || 'N/A',\n    website: bestWebsite || '',\n    business_url: data.business_url || '',\n    description: data.description || '',\n    street: data.address?.street || '',\n    city: data.address?.city || '',\n    postal_code: data.address?.postal_code || '',\n    full_address: data.address?.full_address || '',\n    ico: data.ico || '',\n    opening_hours: Array.isArray(data.opening_hours) ? data.opening_hours.join(', ') : (data.opening_hours || ''),\n    all_phones: data.contact?.phone ? data.contact.phone.join(', ') : '',\n    all_websites: data.contact?.websites ? data.contact.websites.join(', ') : '',\n    facebook: socialMedia.facebook || '',\n    instagram: socialMedia.instagram || '',\n    linkedin: socialMedia.linkedin || '',\n    twitter: socialMedia.twitter || '',\n    youtube: socialMedia.youtube || '',\n    latitude: data.address?.coordinates?.latitude || '',\n    longitude: data.address?.coordinates?.longitude || ''\n  }\n};\n\n// Log what we selected\nconsole.log(`Selected website: ${bestWebsite} (score: ${bestScore})`);\nconsole.log(`Found ${Object.keys(socialMedia).length} social media links`);\nconsole.log(`Available websites: ${JSON.stringify(data.contact?.websites || [])}`);\n\nreturn result;",
+        "notice": ""
+      },
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "🎯 Smart Filter1",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1552,
+        1184
+      ],
+      "typeVersion": 2,
+      "retryOnFail": true,
+      "onError": "continueRegularOutput",
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "splitInBatchesNotice": "",
+        "batchSize": "=1",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "🔄 Split in Batches (1)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [
+        480,
+        1168
+      ],
+      "typeVersion": 3,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 0.1,
+        "unit": "seconds"
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "⏱️ Wait (Rate Limit)",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        800,
+        1136
+      ],
+      "typeVersion": 1,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "preBuiltAgentsCalloutHttpRequest": "",
+        "curlImport": "https://example.invalid/resource",
+        "method": "GET",
+        "url": "https://example.invalid/resource",
+        "authentication": "none",
+        "provideSslCertificates": false,
+        "sendQuery": false,
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+          ]
+        },
+        "sendBody": false,
+        "options": {},
+        "infoMessage": ""
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "📋 Scrape Business",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        976,
+        1136
+      ],
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// N8N Code Node: Robust Business Data Extractor for Firmy.cz\n// Verze 5.0: Aktualizace po změně HTML struktury (Q3 2025)\n\nconst html = $json.data || '';\nconst businessUrl = $json.business_urls || '';\n\n// --- Pomocné funkce ---\n\n// Bezpečně parsuje JSON\nconst tryParseJson = (str) => {\n  try {\n    return JSON.parse(str);\n  } catch (e) {\n    return null;\n  }\n};\n\n// Získá text pomocí regulárního výrazu a odstraní HTML tagy\nconst getTextByRegex = (regex, targetHtml = html) => {\n  const match = targetHtml.match(regex);\n  return match && match[1] ? match[1].replace(/<[^>]*>/g, '').trim() : null;\n};\n\n// Formátuje česká telefonní čísla\nconst formatCzechPhone = (phone) => {\n  if (!phone) return null;\n  const cleaned = phone.replace(/\\D/g, '');\n  if (cleaned.length === 9) return `+420${cleaned}`;\n  if (cleaned.length === 12 && cleaned.startsWith('420')) return `+${cleaned}`;\n  if (phone.startsWith('+420')) return phone.replace(/\\s/g, '');\n  return phone;\n};\n\n// Filtruje nerelevantní e-maily\nconst isValidEmail = (email) => {\n  if (!email) return false;\n  return !email.match(/(firmy\\.cz)/i);\n};\n\n// FIX: Přidáno 'mapy.com' do filtru pro webové stránky\nconst isValidWebsite = (url) => {\n  if (!url) return false;\n  return !url.match(/(analytics|doubleclick|facebook\\.com\\/tr|gtm|pixel|firmy\\.cz|mapy\\.com)/i);\n};\n\n// --- Inicializace extrahovaných dat ---\nlet extractedData = {\n  contact: {\n    phone: [],\n    websites: []\n  }\n};\n\n// --- Krok 1: Extrakce názvu firmy a telefonu pomocí specifických selektorů ---\n\n// FIX: Upravena priorita získávání názvu firmy, vnitřní text je nyní spolehlivější\nextractedData.company_name = getTextByRegex(/<h1[^>]*class=\\\"[^\\\"]*detailPrimaryTitle[^\\\"]*\\\"[^>]*>([\\s\\S]*?)<\\/h1>/i);\nif (!extractedData.company_name) {\n  extractedData.company_name = getTextByRegex(/<h1[^>]*class=\\\"[^\\\"]*detailPrimaryTitle[^\\\"]*\\\"[^>]*content=\\\"([^\\\"]*)\\\"/i);\n}\n\n// Získání primárního telefonu (stále funkční)\nconst primaryPhone = getTextByRegex(/<span[^>]*data-dot=\\\"origin-phone-number\\\"[^>]*>([\\s\\S]*?)<\\/span>/i);\nif (primaryPhone) {\n  extractedData.contact.phone.push(formatCzechPhone(primaryPhone));\n}\n\n// --- Krok 2: Extrakce z JSON-LD (prioritní metoda pro většinu dat) ---\nconst jsonLdRegex = /<script type=\\\"application\\/ld\\+json\\\"[^>]*>([\\s\\S]*?)<\\/script>/gi;\nconst jsonLdMatches = html.match(jsonLdRegex) || [];\nlet jsonLdData = null;\n\nfor (const match of jsonLdMatches) {\n  const content = match.replace(/<script type=\\\"application\\/ld\\+json\\\"[^>]*>|<\\/script>/g, '');\n  const parsedJson = tryParseJson(content);\n  if (parsedJson && (parsedJson['@type'] === 'LocalBusiness' || parsedJson['@type'] === 'Restaurant')) {\n    jsonLdData = parsedJson;\n    break;\n  }\n}\n\nif (jsonLdData) {\n  if (!extractedData.company_name) {\n    extractedData.company_name = jsonLdData.name;\n  }\n  if (extractedData.contact.phone.length === 0 && jsonLdData.telephone) {\n     extractedData.contact.phone = [formatCzechPhone(jsonLdData.telephone)];\n  }\n\n  // FIX: Nová, robustnější logika pro získání webových stránek\n  let allWebsites = [];\n  // Priorita č. 1: Přímo z 'url' klíče\n  if (jsonLdData.url && isValidWebsite(jsonLdData.url)) {\n    allWebsites.push(jsonLdData.url);\n  }\n  // Priorita č. 2: Z pole 'sameAs' s vylepšeným filtrováním\n  if (jsonLdData.sameAs && Array.isArray(jsonLdData.sameAs)) {\n    allWebsites.push(...jsonLdData.sameAs.filter(isValidWebsite));\n  }\n\n  extractedData = {\n    ...extractedData,\n    description: jsonLdData.description,\n    address: {\n      street: jsonLdData.address?.streetAddress,\n      city: jsonLdData.address?.addressLocality,\n      postal_code: jsonLdData.address?.postalCode,\n      country: jsonLdData.address?.addressCountry,\n      full_address: jsonLdData.address ?\n        `${jsonLdData.address.streetAddress || ''}, ${jsonLdData.address.addressLocality || ''} ${jsonLdData.address.postalCode || ''}`.trim() : null,\n      coordinates: {\n        latitude: jsonLdData.geo?.latitude,\n        longitude: jsonLdData.geo?.longitude\n      }\n    },\n    contact: {\n      ...extractedData.contact,\n      websites: [...new Set(allWebsites)], // Uložíme unikátní weby\n      email: jsonLdData.email && isValidEmail(jsonLdData.email) ? jsonLdData.email : null\n    },\n    opening_hours: jsonLdData.openingHours || [],\n    business_url: businessUrl\n  };\n}\n\n// --- Krok 3: Záložní extrakce pomocí Regex (pokud předchozí metody selžou) ---\n\nif (!extractedData.description) {\n  extractedData.description = getTextByRegex(/<p[^>]*itemProp=\\\"description\\\"[^>]*>(.*?)<\\/p>/i);\n}\n\nconst ico = getTextByRegex(/<h2[^>]*>IČO<\\/h2>[\\s\\S]*?<div[^>]*>(\\d+)/i);\nif (ico) {\n  extractedData.ico = ico;\n}\n\nif (!extractedData.contact.email) {\n  const emailRegex = /mailto:([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,6})/i;\n  let emailMatch = html.match(emailRegex);\n  if (emailMatch && emailMatch[1] && isValidEmail(emailMatch[1])) {\n    extractedData.contact.email = emailMatch[1];\n  }\n}\n\n// NEW: Záložní metoda pro web, pokud nebyl nalezen v JSON-LD\nif (!extractedData.contact.websites || extractedData.contact.websites.length === 0) {\n    const websiteUrl = getTextByRegex(/<a[^>]*data-dot=\\\"show-website\\\"[^>]*href=\\\"([^\\\"]*)\\\"/i);\n    if (websiteUrl) {\n        // Odstraníme UTM parametry pro čistší URL\n        const cleanUrl = websiteUrl.split('?')[0];\n        if (isValidWebsite(cleanUrl)) {\n          extractedData.contact.websites = [cleanUrl];\n        }\n    }\n}\n\n\nif (extractedData.contact.phone) {\n    extractedData.contact.phone = [...new Set(extractedData.contact.phone.filter(p => p))];\n}\n\nreturn {\n  json: extractedData\n};",
+        "notice": ""
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "🧹 Clean HTML1",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1344,
+        1136
+      ],
+      "typeVersion": 2,
+      "retryOnFail": true,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Přístup k datům ze vstupního nodu\nconst allData = items[0].json.data;\n\n// Set pro ukládání e-mailů, které jsme již viděli.\n// Set zajišťuje velmi rychlé vyhledávání.\nconst seenEmails = new Set();\n\n// Pole pro uložení unikátních (filtrovaných) záznamů.\nconst filteredOutput = [];\n\n// Projdeme každý záznam ve vstupních datech.\nfor (const item of allData) {\n  // Získáme e-mail a ořízneme případné bílé znaky na začátku/konci.\n  const email = item.email ? item.email.trim() : null;\n\n  // Zkontrolujeme, zda e-mail existuje a zda jsme ho ještě neviděli.\n  if (email && !seenEmails.has(email)) {\n    // Pokud je to nový unikátní e-mail:\n    // 1. Přidáme ho do setu, abychom ho příště poznali jako duplicitní.\n    seenEmails.add(email);\n    \n    // 2. Přidáme celý původní záznam do našeho filtrovaného výstupu.\n    filteredOutput.push(item);\n  }\n}\n\n// Vrátíme data ve formátu, kterému n8n rozumí pro další nody.\n// Výstup bude dostupný v dalším nodu jako `filtered_output`.\nreturn [{\n  json: {\n    filtered_output: filteredOutput\n  }\n}];",
+        "notice": ""
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        928
+      ],
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Code",
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "data",
+        "include": "allFields",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "📦 Aggregate All Data",
+      "type": "n8n-nodes-base.aggregate",
+      "position": [
+        800,
+        928
+      ],
+      "typeVersion": 1,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "resource": "itemList",
+        "operation": "splitOutItems",
+        "fieldToSplitOut": "filtered_output",
+        "include": "noOtherFields",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "📋 Split Aggregated Data",
+      "type": "n8n-nodes-base.itemLists",
+      "position": [
+        1344,
+        928
+      ],
+      "typeVersion": 3,
+      "disabled": false
+    },
+    {
+      "parameters": {
+        "preBuiltAgentsCalloutGoogleSheets": "",
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_DOCUMENTID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "REPLACE_SHEETNAME",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Business Name": "={{ $json.business_name }}",
+            "Email": "YOUR_EMAIL",
+            "Phone": "YOUR_PHONE",
+            "Website": "={{ $json.website }}",
+            "Business URL": "https://example.invalid/resource",
+            "Description": "YOUR_DESCRIPTION",
+            "Street": "={{ $json.street }}",
+            "City": "={{ $json.city }}",
+            "Postal Code": "={{ $json.postal_code }}",
+            "Full Address": "YOUR_FULL ADDRESS",
+            "ICO": "={{ $json.ico }}",
+            "Opening Hours": "={{ $json.opening_hours }}",
+            "All Phones": "YOUR_PHONE",
+            "All Websites": "={{ $json.all_websites }}",
+            "Facebook": "={{ $json.facebook }}",
+            "Instagram": "={{ $json.instagram }}",
+            "LinkedIn": "={{ $json.linkedin }}",
+            "Twitter": "={{ $json.twitter }}",
+            "YouTube": "={{ $json.youtube }}",
+            "Latitude": "={{ $json.latitude }}",
+            "Longitude": "={{ $json.longitude }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Business Name",
+              "displayName": "Business Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Business URL",
+              "displayName": "Business URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Street",
+              "displayName": "Street",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "City",
+              "displayName": "City",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Postal Code",
+              "displayName": "Postal Code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Full Address",
+              "displayName": "Full Address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ICO",
+              "displayName": "ICO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Opening Hours",
+              "displayName": "Opening Hours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "All Phones",
+              "displayName": "All Phones",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "All Websites",
+              "displayName": "All Websites",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Facebook",
+              "displayName": "Facebook",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Instagram",
+              "displayName": "Instagram",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "LinkedIn",
+              "displayName": "LinkedIn",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Twitter",
+              "displayName": "Twitter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "YouTube",
+              "displayName": "YouTube",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Latitude",
+              "displayName": "Latitude",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Longitude",
+              "displayName": "Longitude",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "useAppend": true
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "💾 Save All Results at Once1",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        1584,
+        928
+      ],
+      "typeVersion": 4.4,
+      "disabled": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "typeVersion": 1.1,
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "position": [
+        272,
+        1168
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "🔄 Split in Batches (1)": {
+      "main": [
+        [
+          {
+            "node": "📦 Aggregate All Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "⏱️ Wait (Rate Limit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⏱️ Wait (Rate Limit)": {
+      "main": [
+        [
+          {
+            "node": "📋 Scrape Business",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Scrape Business": {
+      "main": [
+        [
+          {
+            "node": "🧹 Clean HTML1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📦 Aggregate All Data": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "📋 Split Aggregated Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Split Aggregated Data": {
+      "main": [
+        [
+          {
+            "node": "💾 Save All Results at Once1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🧹 Clean HTML1": {
+      "main": [
+        [
+          {
+            "node": "🎯 Smart Filter1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🎯 Smart Filter1": {
+      "main": [
+        [
+          {
+            "node": "🔄 Split in Batches (1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "🔄 Split in Batches (1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

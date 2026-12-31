@@ -1,0 +1,951 @@
+{
+  "name": "firmyCZ Main Orchestrator",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "🚀 Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "position": [
+        11296,
+        -1616
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a3119cd0-b14b-4e3b-9533-89f8aa9b71bd",
+              "name": "city",
+              "value": "Example city",
+              "type": "string"
+            },
+            {
+              "id": "fc8ff6c7-105c-48c5-b1c4-b253c8d7a545",
+              "name": "term",
+              "value": "Example service",
+              "type": "string"
+            },
+            {
+              "id": "d5c14b05-6130-42dc-8bf2-e71b7da28cc3",
+              "name": "maxResults",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "b893d58b-2b18-488b-97e9-d93467c1d901",
+              "name": "currentPage",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "8f8b4922-5a57-4f4e-89af-db0c0308def6",
+              "name": "collectedLinks",
+              "value": "[]",
+              "type": "array"
+            },
+            {
+              "id": "output-file-001",
+              "name": "outputFileBase",
+              "value": "demo-results",
+              "type": "string"
+            },
+            {
+              "id": "wait-time-001",
+              "name": "waitSecondsPerItem",
+              "value": 2,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        11472,
+        -1616
+      ],
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "⚙️ Config"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code Node: Inicializace pro multi-stránkové loopování\n// Připraví proměnné pro postupné scrapování stránek\n\n//const max_results = $json.maxResults || 10;\nconst city = ($input.first().json.city || '').trim().toLowerCase();\nconst term = ($input.first().json.term || '').trim().toLowerCase();\nconst outputFileBase = $input.first().json.outputFileBase || '/data/firmycz_results';\nconst waitSecondsPerItem = $input.first().json.waitSecondsPerItem || 2;\n\n// ✅ UNIKÁTNÍ FILENAME PRO KAŽDOU EXECUTION\n// Použijeme execution ID pro izolaci paralelních běhů\nconst executionId = $execution.id;\nconst outputFile = `${outputFileBase}_${executionId}.jsonl`;\n\n// Spojí term a city, pouze pokud nejsou prázdné\nconst searchQuery = [term, city].filter(Boolean).join('+');\n\n\n// Inicializace loop proměnných\nreturn {\n  json: {\n    // Config hodnoty\n    //maxResults: max_results,\n    city: city,\n    term: term,\n    outputFile: outputFile,\n    executionId: executionId,\n    waitSecondsPerItem: waitSecondsPerItem,\n\n    // Loop proměnné\n    current_page: 1,\n    collected_links: [],\n    total_pages: 0,\n    finished: false,\n\n    // URL pro první stránku s opraveným skládáním\n    current_url: `https://www.firmy.cz/?q=${searchQuery}`\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11664,
+        -1616
+      ],
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Initialize Loop"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b893d58b-2b18-488b-97e9-d93467c1d901",
+              "name": "currentPage",
+              "value": "={{ ($('TMP VAR 1').isExecuted) ? $('TMP VAR 1').first().json.previousPage + 1 : $('⚙️ Config').first().json.currentPage}} ",
+              "type": "number"
+            },
+            {
+              "id": "8f8b4922-5a57-4f4e-89af-db0c0308def6",
+              "name": "collectedLinks",
+              "value": "={{ ($('TMP VAR 1').isExecuted) ? $('TMP VAR 1').first().json.previousCollectedLinks : [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        11840,
+        -1616
+      ],
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "MAIN VAR 1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "72cd5c41-8c07-4684-9aa3-7d6251484567",
+              "name": "currentUrl",
+              "value": "={{ ($('TMP VAR 2').isExecuted) ? $('TMP VAR 2').first().json.previousUrl :  $('Initialize Loop').item.json.current_url}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        12032,
+        -1696
+      ],
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "MAIN VAR 2"
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "🔍 Scrape Current Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        12240,
+        -1696
+      ],
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code Node: Extrakce odkazů z aktuální stránky + kontrola pokračování\n// Přidá nové odkazy ke stávajícím a rozhodne o pokračování\n\nconst html = $input.first().json.data || '';\nconst max_results = $('⚙️ Config').first().json.maxResults ;\nvar currentPage =  $('MAIN VAR 1').first().json.currentPage || 1;\nconst city = $('Initialize Loop').first().json.city || '';\nconst term = $('Initialize Loop').first().json.term || '';\nconst outputFile = $('Initialize Loop').first().json.outputFile || '/data/firmycz_results.jsonl';\nconst waitSecondsPerItem = $('Initialize Loop').first().json.waitSecondsPerItem || 2;\nvar existingLinks =$('MAIN VAR 1').first().json.collectedLinks ;\n\n\n// Detekce celkového počtu stránek\nconst pageDataRegex = /data-dot-data=\"{&quot;current&quot;:(\\d+),\\s*&quot;all&quot;:(\\d+)}\"/i;\nconst pageMatch = html.match(pageDataRegex);\nconst totalPages = pageMatch ? parseInt(pageMatch[2]) : 1;\n\n// Extrakce odkazů z aktuální stránky\nconst linkRegex = /<a\\s+class=\"titleLinkOverlay\"[^>]*?href=\"([^\"]*)\"/gi;\nlet matches;\n\nwhile ((matches = linkRegex.exec(html)) !== null) {\n  const url = matches[1];\n  if (existingLinks.length >= max_results) {\n      break;\n    }\n  if (url && url.startsWith('https://www.firmy.cz/detail/')) {\n    existingLinks.push(url);\n    // Přidaná podmínka pro ukončení cyklu\n    \n  }\n}\n\n// Kombinace se stávajícími odkazy + deduplikace\n//const allLinks = [...new Set([...existingLinks, ...newLinks])];\n\n// Rozhodnutí o pokračování\nconst hasEnoughLinks = existingLinks.length >= max_results;\nconst isLastPage = currentPage >= totalPages;\nconst shouldContinue = !hasEnoughLinks && !isLastPage;\n\nconsole.log(`🔍 PAGE ${currentPage}/${totalPages}: Found ${existingLinks.length} new links`);\nconsole.log(`📊 TOTAL: ${existingLinks.length} links (need ${max_results})`);\nconsole.log(`🎯 CONTINUE: ${shouldContinue ? 'YES' : 'NO'} (enough: ${hasEnoughLinks}, last: ${isLastPage})`);\n\n// Příprava pro další stránku nebo dokončení\nif (shouldContinue) {\n  const nextUrl = `https://www.firmy.cz/?q=${city}+${term}&page=${$('MAIN VAR 1').first().json.currentPage}`;\n  \n  return {\n    json: {\n      maxResults: max_results,\n      city: city,\n      term: term,\n      outputFile: outputFile,\n      waitSecondsPerItem: waitSecondsPerItem,\n      current_page: currentPage,\n      collected_links: existingLinks,\n      total_pages: totalPages,\n      finished: false,\n      current_url: nextUrl,\n\n      // Pro IF node\n      should_continue: true\n\n      \n    }\n  };\n} else {\n  // Dokončeno - aplikujeme finální limit\n  const finalLinks = existingLinks.slice(0, max_results);\n  \n  \n  return {\n    json: {\n      maxResults: max_results,\n      city: city,\n      term: term,\n      outputFile: outputFile,\n      waitSecondsPerItem: waitSecondsPerItem,\n      current_page: currentPage,\n      collected_links: existingLinks,\n      total_pages: totalPages,\n      finished: true,\n\n      // Pro IF node\n      should_continue: false,\n      \n      // Připravíme data pro původní strukturu\n      business_urls: finalLinks,\n      count: finalLinks.length,\n      total_found: existingLinks.length\n    }\n  };\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12432,
+        -1696
+      ],
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Extract & Check Continue"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.should_continue }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equal"
+              }
+            },
+            {
+              "id": "febb8b92-e82c-488b-8c41-5e6a85bc0924",
+              "leftValue": "={{ $json.collected_links.length }}",
+              "rightValue": "={{ $json.maxResults }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "d2791567-92c2-4ecf-9d3b-c613351d3fce",
+              "leftValue": "={{ $json.current_page }}",
+              "rightValue": "={{ $json.total_pages + 1}}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "🤔 Continue Loop?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        12624,
+        -1696
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "amount": 0.3,
+        "unit": "seconds"
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Wait Between Pages",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        12800,
+        -1584
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b893d58b-2b18-488b-97e9-d93467c1d901",
+              "name": "previousPage",
+              "value": "={{ $('MAIN VAR 1').first().json.currentPage }}",
+              "type": "number"
+            },
+            {
+              "id": "301814ef-3809-4c05-b2c2-04c220e133d2",
+              "name": "previousCollectedLinks",
+              "value": "={{ $json.collected_links }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        12944,
+        -1584
+      ],
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "TMP VAR 1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "da9bfac0-9d3c-46fa-8c7f-c3b09c83129c",
+              "name": "previousUrl",
+              "value": "={{ $('Initialize Loop').item.json.current_url }}&page={{ $('MAIN VAR 1').item.json.currentPage }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        13088,
+        -1584
+      ],
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "TMP VAR 2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Smaže existující JSONL soubor před spuštěním paralelního scrapování\nconst fs = require('fs');\n\nconst outputFile = $json.outputFile || '/data/firmycz_results.jsonl';\nconst collectedLinks = $json.collected_links || [];\nconst waitSecondsPerItem = $json.waitSecondsPerItem || 2;\n\ntry {\n  // Smazat existující soubor pokud existuje\n  if (fs.existsSync(outputFile)) {\n    fs.unlinkSync(outputFile);\n    console.log(`🗑️ Deleted existing file: ${outputFile}`);\n  }\n  \n  // Vytvořit prázdný soubor\n  fs.writeFileSync(outputFile, '', 'utf8');\n  console.log(`📄 Created empty file: ${outputFile}`);\n  \n} catch (error) {\n  console.error(`❌ Error preparing file: ${error.message}`);\n}\n\n// Vypočítáme čas čekání: počet položek × sekundy na položku\nconst waitSeconds = Math.max(30, collectedLinks.length * waitSecondsPerItem);\n\nreturn {\n  json: {\n    outputFile: outputFile,\n    totalItems: collectedLinks.length,\n    waitSeconds: waitSeconds,\n    collected_links: collectedLinks\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        13424,
+        -1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "🗑️ Prepare Output File"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "collected_links",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "📋 Split URLs",
+      "type": "n8n-nodes-base.itemLists",
+      "position": [
+        13664,
+        -1744
+      ],
+      "typeVersion": 3
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "url-assign-001",
+              "name": "business_url",
+              "value": "={{ $json.collected_links }}",
+              "type": "string"
+            },
+            {
+              "id": "file-assign-001",
+              "name": "output_file",
+              "value": "={{ $('🗑️ Prepare Output File').first().json.outputFile }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        13904,
+        -1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "📦 Prepare Items"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REPLACE_WORKFLOWID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "🔄 Execute Worker (Parallel)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "position": [
+        14144,
+        -1744
+      ],
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "amount": "=3",
+        "unit": "seconds"
+      },
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "⏱️ Wait for Workers",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        14384,
+        -1744
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "jsCode": "// Přečte JSONL soubor a parsuje všechny výsledky\nconst fs = require('fs');\n\nconst outputFile = $('🗑️ Prepare Output File').first().json.outputFile || '/data/firmycz_results.jsonl';\nconst expectedCount = $('🗑️ Prepare Output File').first().json.totalItems || 0;\n\ntry {\n  // Přečíst soubor\n  const content = fs.readFileSync(outputFile, 'utf8');\n  \n  // Parsovat JSONL (každý řádek je jeden JSON objekt)\n  const lines = content.trim().split('\\n').filter(line => line.trim());\n  const results = lines.map(line => {\n    try {\n      return JSON.parse(line);\n    } catch (e) {\n      console.error(`❌ Failed to parse line: ${line}`);\n      return null;\n    }\n  }).filter(item => item !== null);\n  \n  console.log(`📊 Read ${results.length} results from file (expected: ${expectedCount})`);\n  \n  // Vrátit jako pole položek pro Google Sheets\n  return results.map(item => ({ json: item }));\n  \n} catch (error) {\n  console.error(`❌ Error reading file: ${error.message}`);\n  return [{ json: { error: error.message, results: [] } }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        14624,
+        -1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "📖 Read Results"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deduplicate - odstraní duplicity podle emailu NEBO webu\nconst allData = $input.all().map(item => item.json);\n// Sety pro ukládání již viděných hodnot\nconst seenEmails = new Set();\nconst seenWebsites = new Set();\n// Pole pro uložení unikátních záznamů\nconst filteredOutput = [];\nfor (const item of allData) {\n  const email = item.email ? item.email.trim().toLowerCase() : null;\n  const website = item.website ? item.website.trim().toLowerCase() : null;\n  \n  // Normalizujeme web (odstraníme trailing slash a www)\n  const normalizedWeb = website \n    ? website.replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/\\/$/, '')\n    : null;\n  \n  // Kontrola duplicity\n  const isEmailDuplicate = email && email !== 'n/a' && seenEmails.has(email);\n  const isWebDuplicate = normalizedWeb && normalizedWeb !== '' && seenWebsites.has(normalizedWeb);\n  \n  // Pokud je duplicitní podle emailu NEBO webu, přeskočíme\n  if (isEmailDuplicate || isWebDuplicate) {\n    console.log(`🔄 Skipping duplicate: ${item.business_name} (email: ${isEmailDuplicate}, web: ${isWebDuplicate})`);\n    continue;\n  }\n  \n  // Přidáme do setů pro budoucí kontrolu\n  if (email && email !== 'n/a') {\n    seenEmails.add(email);\n  }\n  if (normalizedWeb && normalizedWeb !== '') {\n    seenWebsites.add(normalizedWeb);\n  }\n  \n  // Přidáme záznam do výstupu\n  filteredOutput.push(item);\n}\nconsole.log(`📊 Filtered from ${allData.length} to ${filteredOutput.length} unique results`);\nconsole.log(`📧 Unique emails: ${seenEmails.size}, 🌐 Unique websites: ${seenWebsites.size}`);\nreturn filteredOutput.map(item => ({ json: item }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        14864,
+        -1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000018",
+      "name": "🔄 Deduplicate"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_DOCUMENTID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "REPLACE_SHEETNAME",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "business_name": "={{ $json.business_name }}",
+            "email": "YOUR_EMAIL",
+            "phone": "YOUR_PHONE",
+            "website": "={{ $json.website }}",
+            "business_url": "https://example.invalid/resource",
+            "description": "YOUR_DESCRIPTION",
+            "street": "={{ $json.street }}",
+            "city": "={{ $json.city }}",
+            "postal_code": "={{ $json.postal_code }}",
+            "full_address": "YOUR_FULL_ADDRESS",
+            "ico": "={{ $json.ico }}",
+            "opening_hours": "={{ $json.opening_hours }}",
+            "all_phones": "YOUR_PHONE",
+            "all_websites": "={{ $json.all_websites }}",
+            "facebook": "={{ $json.facebook }}",
+            "instagram": "={{ $json.instagram }}",
+            "linkedin": "={{ $json.linkedin }}",
+            "twitter": "={{ $json.twitter }}",
+            "youtube": "={{ $json.youtube }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "business_name",
+              "displayName": "business_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "website",
+              "displayName": "website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "business_url",
+              "displayName": "business_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "street",
+              "displayName": "street",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "city",
+              "displayName": "city",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "postal_code",
+              "displayName": "postal_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "full_address",
+              "displayName": "full_address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ico",
+              "displayName": "ico",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "opening_hours",
+              "displayName": "opening_hours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "all_phones",
+              "displayName": "all_phones",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "all_websites",
+              "displayName": "all_websites",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "facebook",
+              "displayName": "facebook",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "instagram",
+              "displayName": "instagram",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "linkedin",
+              "displayName": "linkedin",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "twitter",
+              "displayName": "twitter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "youtube",
+              "displayName": "youtube",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "latitude",
+              "displayName": "latitude",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "longitude",
+              "displayName": "longitude",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "useAppend": true
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000019",
+      "name": "💾 Save All to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        15104,
+        -1744
+      ],
+      "typeVersion": 4.4,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "content": "## Part 1: Sbírání odkazů\n-- taky by teoreticky šlo paralelizovat, ale tohle není tak náročné aby to bylo nutné",
+        "height": 496,
+        "width": 2096
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        11232,
+        -1824
+      ],
+      "id": "00000000-0000-4000-8000-000000000020",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Part 2: Paralelní zpracování\n1. Smaže/vytvoří prázdný JSONL soubor\n2. Spustí worker subworkflow paralelně (Wait OFF)\n3. Čeká podle počtu položek\n4. Přečte výsledky z JSONL\n5. Deduplikuje a zapíše vše najednou do Google Sheets\n\n⚠️ **DŮLEŽITÉ**:\n- Nastav ID worker workflow v nodu \"🔄 Execute Worker\"\n- Uprav cestu k souboru v ⚙️ Config podle tvé n8n instalace",
+        "height": 500,
+        "width": 1924,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        13376,
+        -2016
+      ],
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## city A term MUSÍ BÝT LOWER CASE CELÉ!!"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        11264,
+        -2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000022",
+      "name": "Sticky Note"
+    }
+  ],
+  "connections": {
+    "🚀 Start": {
+      "main": [
+        [
+          {
+            "node": "⚙️ Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ Config": {
+      "main": [
+        [
+          {
+            "node": "Initialize Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Loop": {
+      "main": [
+        [
+          {
+            "node": "MAIN VAR 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MAIN VAR 1": {
+      "main": [
+        [
+          {
+            "node": "MAIN VAR 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MAIN VAR 2": {
+      "main": [
+        [
+          {
+            "node": "🔍 Scrape Current Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔍 Scrape Current Page": {
+      "main": [
+        [
+          {
+            "node": "Extract & Check Continue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract & Check Continue": {
+      "main": [
+        [
+          {
+            "node": "🤔 Continue Loop?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🤔 Continue Loop?": {
+      "main": [
+        [
+          {
+            "node": "🗑️ Prepare Output File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Between Pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Between Pages": {
+      "main": [
+        [
+          {
+            "node": "TMP VAR 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TMP VAR 1": {
+      "main": [
+        [
+          {
+            "node": "TMP VAR 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TMP VAR 2": {
+      "main": [
+        [
+          {
+            "node": "MAIN VAR 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🗑️ Prepare Output File": {
+      "main": [
+        [
+          {
+            "node": "📋 Split URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Split URLs": {
+      "main": [
+        [
+          {
+            "node": "📦 Prepare Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📦 Prepare Items": {
+      "main": [
+        [
+          {
+            "node": "🔄 Execute Worker (Parallel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔄 Execute Worker (Parallel)": {
+      "main": [
+        [
+          {
+            "node": "⏱️ Wait for Workers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⏱️ Wait for Workers": {
+      "main": [
+        [
+          {
+            "node": "📖 Read Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📖 Read Results": {
+      "main": [
+        [
+          {
+            "node": "🔄 Deduplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔄 Deduplicate": {
+      "main": [
+        [
+          {
+            "node": "💾 Save All to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

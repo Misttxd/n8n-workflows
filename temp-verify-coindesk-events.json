@@ -1,0 +1,47 @@
+{
+  "name": "TEMP Verify CoinDesk Events",
+  "nodes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Manual Verify",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Verify CoinDesk Events",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT COUNT(*) FROM events WHERE source = 'CoinDesk') AS coindesk_total, (SELECT COUNT(*) FROM events WHERE source = 'CoinDesk' AND collected_at > NOW() - INTERVAL '30 minutes') AS coindesk_recent, (SELECT archive_year FROM historical_archive_cursor WHERE id = 'coindesk_archive_btc') AS archive_year, (SELECT archive_offset FROM historical_archive_cursor WHERE id = 'coindesk_archive_btc') AS archive_offset, (SELECT last_batch_count FROM historical_archive_cursor WHERE id = 'coindesk_archive_btc') AS last_batch_count, (SELECT last_archive_total FROM historical_archive_cursor WHERE id = 'coindesk_archive_btc') AS last_archive_total; SELECT event_date::text, title, source, event_type, url, length(content) AS content_length FROM events WHERE source = 'CoinDesk' ORDER BY collected_at DESC LIMIT 5;",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Manual Verify": {
+      "main": [
+        [
+          {
+            "node": "Verify CoinDesk Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

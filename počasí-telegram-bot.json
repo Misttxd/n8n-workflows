@@ -1,0 +1,331 @@
+{
+  "name": "Počasí Telegram Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "⏰ Denní 6:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        6544,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "📱 Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        6544,
+        160
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Výchozí město\nconst DEFAULT_CITY = 'Herálec';\n\n// Získat uložené město z workflow static data\nconst staticData = $getWorkflowStaticData('global');\nlet currentCity = staticData.city || DEFAULT_CITY;\nlet chatId = null;\nlet command = null;\nlet requestType = 'scheduled';\n\nconst inputData = $input.all();\n\nif (inputData.length > 0 && inputData[0].json.message) {\n  const message = inputData[0].json.message;\n  chatId = message.chat.id;\n  const text = message.text || '';\n  \n  if (text.startsWith('/pocasi')) {\n    requestType = 'weather';\n    command = 'pocasi';\n  } else if (text.startsWith('/tyden')) {\n    requestType = 'week';\n    command = 'tyden';\n  } else if (text.startsWith('/mesto ')) {\n    requestType = 'city_change';\n    command = 'mesto';\n    const newCity = text.replace('/mesto ', '').trim();\n    if (newCity) {\n      currentCity = newCity;\n      staticData.city = newCity;\n    }\n  } else if (text.startsWith('/reset')) {\n    requestType = 'reset';\n    command = 'reset';\n    currentCity = DEFAULT_CITY;\n    staticData.city = DEFAULT_CITY;\n  } else {\n    return [];\n  }\n} else {\n  requestType = 'scheduled';\n  chatId = staticData.chatId || 'REPLACE_CHAT_OR_WEBHOOK_ID';\n}\n\nif (chatId && chatId !== 'REPLACE_CHAT_OR_WEBHOOK_ID') {\n  staticData.chatId = chatId;\n}\n\nreturn [{\n  json: {\n    city: currentCity,\n    chatId: chatId,\n    requestType: requestType,\n    command: command,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "🔄 Zpracovat vstup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6800,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "📍 Geocoding",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7056,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nif (!input.results || input.results.length === 0) {\n  throw new Error('Město nebylo nalezeno');\n}\n\nconst location = input.results[0];\n\nreturn [{\n  json: {\n    latitude: location.latitude,\n    longitude: location.longitude,\n    cityName: location.name,\n    country: location.country,\n    admin1: location.admin1 || ''\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "🎯 Extrahovat souřadnice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7296,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "🌤️ Open-Meteo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7552,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "5DayForecast",
+        "locationSelection": "coordinates",
+        "latitude": "={{ $('🎯 Extrahovat souřadnice').item.json.latitude }}",
+        "longitude": "={{ $('🎯 Extrahovat souřadnice').item.json.longitude }}",
+        "language": "cz"
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "🌡️ OpenWeatherMap",
+      "type": "n8n-nodes-base.openWeatherMap",
+      "typeVersion": 1,
+      "position": [
+        7552,
+        176
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "🔀 Merge Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        7808,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const openMeteo = $input.first().json;\nconst owmData = $input.last().json;\nconst cityInfo = $('🎯 Extrahovat souřadnice').first().json;\nconst requestInfo = $('🔄 Zpracovat vstup').first().json;\n\nconst current = openMeteo.current;\nconst daily = openMeteo.daily;\nconst hourly = openMeteo.hourly;\n\n// OWM popis počasí (pokud je k dispozici)\nlet owmDescription = '';\nif (owmData && owmData.list && owmData.list[0]) {\n  owmDescription = owmData.list[0].weather?.[0]?.description || '';\n}\n\nconst weatherCodes = {\n  0: 'Jasno ☀️',\n  1: 'Převážně jasno 🌤️',\n  2: 'Polojasno ⛅',\n  3: 'Zataženo ☁️',\n  45: 'Mlha 🌫️',\n  48: 'Námrazová mlha 🌫️❄️',\n  51: 'Mrholení 🌧️',\n  53: 'Mrholení 🌧️',\n  55: 'Husté mrholení 🌧️',\n  61: 'Slabý déšť 🌧️',\n  63: 'Déšť 🌧️',\n  65: 'Silný déšť 🌧️💨',\n  71: 'Sněžení ❄️',\n  73: 'Sněžení ❄️',\n  75: 'Silné sněžení ❄️❄️',\n  77: 'Sněhové jehličí ❄️',\n  80: 'Přeháňky 🌦️',\n  81: 'Přeháňky 🌦️',\n  82: 'Silné přeháňky ⛈️',\n  85: 'Sněhové přeháňky 🌨️',\n  86: 'Silné sněhové přeháňky 🌨️',\n  95: 'Bouřka ⛈️',\n  96: 'Bouřka s krupobitím ⛈️🧊',\n  99: 'Silná bouřka ⛈️⛈️'\n};\n\nconst getWeatherDesc = (code) => weatherCodes[code] || 'Neznámé';\n\nconst formatTime = (isoString) => {\n  const date = new Date(isoString);\n  return date.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Prague' });\n};\n\nconst formatDate = (isoString) => {\n  const date = new Date(isoString);\n  return date.toLocaleDateString('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'Europe/Prague' });\n};\n\nconst now = new Date();\nconst todayHourly = [];\n\nfor (let i = 0; i < Math.min(24, hourly.time.length); i++) {\n  const hourTime = new Date(hourly.time[i]);\n  if (hourTime >= now) {\n    todayHourly.push({\n      time: formatTime(hourly.time[i]),\n      temp: hourly.temperature_2m[i],\n      precip: hourly.precipitation_probability[i],\n      weather: getWeatherDesc(hourly.weather_code[i]),\n      uv: hourly.uv_index[i]\n    });\n  }\n  if (todayHourly.length >= 8) break;\n}\n\nconst weekForecast = [];\nfor (let i = 0; i < daily.time.length; i++) {\n  weekForecast.push({\n    date: formatDate(daily.time[i]),\n    tempMax: daily.temperature_2m_max[i],\n    tempMin: daily.temperature_2m_min[i],\n    weather: getWeatherDesc(daily.weather_code[i]),\n    precipProb: daily.precipitation_probability_max[i],\n    precipSum: daily.precipitation_sum[i],\n    uvMax: daily.uv_index_max[i],\n    sunrise: formatTime(daily.sunrise[i]),\n    sunset: formatTime(daily.sunset[i])\n  });\n}\n\nreturn [{\n  json: {\n    city: cityInfo.cityName,\n    country: cityInfo.country,\n    chatId: requestInfo.chatId,\n    requestType: requestInfo.requestType,\n    current: {\n      temp: current.temperature_2m,\n      feelsLike: current.apparent_temperature,\n      humidity: current.relative_humidity_2m,\n      precipitation: current.precipitation,\n      weather: getWeatherDesc(current.weather_code),\n      owmDescription: owmDescription,\n      weatherCode: current.weather_code,\n      windSpeed: current.wind_speed_10m,\n      windGusts: current.wind_gusts_10m\n    },\n    today: {\n      tempMax: daily.temperature_2m_max[0],\n      tempMin: daily.temperature_2m_min[0],\n      sunrise: formatTime(daily.sunrise[0]),\n      sunset: formatTime(daily.sunset[0]),\n      uvMax: daily.uv_index_max[0],\n      precipProb: daily.precipitation_probability_max[0],\n      precipSum: daily.precipitation_sum[0]\n    },\n    hourly: todayHourly,\n    week: weekForecast,\n    owmAvailable: !!owmData,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "📊 Připravit data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8064,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "Jsi přátelský asistent pro doporučení oblečení na základě počasí. Mluvíš česky.\n\nTvým úkolem je:\n1. Shrnout předpověď na CELÝ DEN (ráno, dopoledne, odpoledne, večer)\n2. Doporučit konkrétní oblečení pro celý den\n3. Upozornit na důležité věci (déšť, mráz, UV, vítr)\n\nPravidla:\n- Zaměř se na CELÝ DEN, ne jen aktuální moment\n- Zmiň jak se počasí během dne změní\n- Buď stručný a konkrétní\n- Používej emoji pro lepší čitelnost\n- Piš přátelsky, jako kamarád\n\nFormát odpovědi:\n👕 **DOPORUČENÍ NA DNES:**\n[tvé doporučení co si vzít na sebe pro celý den]\n\n⚠️ **UPOZORNĚNÍ:**\n[pouze pokud je něco důležitého - déšť, mráz, UV>6, silný vítr]",
+              "role": "system"
+            },
+            {
+              "content": "=Město: {{ $json.city }}\nDatum: {{ $now.setZone('Europe/Prague').format('dd.MM.yyyy') }}\n\nPŘEDPOVĚĎ NA DNES:\n- Teplota: Min {{ $json.today.tempMin }}°C / Max {{ $json.today.tempMax }}°C\n- Aktuálně: {{ $json.current.temp }}°C (pocitově {{ $json.current.feelsLike }}°C)\n- Počasí: {{ $json.current.weather }}\n- Vlhkost: {{ $json.current.humidity }}%\n- Vítr: {{ $json.current.windSpeed }} km/h (nárazy {{ $json.current.windGusts }} km/h)\n- UV index max: {{ $json.today.uvMax }}\n- Šance na srážky: {{ $json.today.precipProb }}%\n- Očekávané srážky: {{ $json.today.precipSum }} mm\n- Východ slunce: {{ $json.today.sunrise }}, Západ: {{ $json.today.sunset }}\n\nHODINOVÁ PŘEDPOVĚĎ (příštích 8 hodin):\n{{ JSON.stringify($json.hourly) }}"
+            }
+          ]
+        },
+        "options": {
+          "maxTokens": "YOUR_SECRET",
+          "temperature": 0.7
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "🤖 AI Doporučení",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        8256,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const weatherData = $('📊 Připravit data').first().json;\nconst aiResponse = $input.first().json;\nconst requestType = weatherData.requestType;\n\nlet message = '';\n\nconst today = new Date();\nconst dateStr = today.toLocaleDateString('cs-CZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Prague' });\n\nif (requestType === 'city_change') {\n  message = `✅ Město změněno na **${weatherData.city}**\\n\\n`;\n}\n\nif (requestType === 'reset') {\n  message = `✅ Město resetováno na **${weatherData.city}**\\n\\n`;\n}\n\n// /tyden - pouze týdenní přehled\nif (requestType === 'week') {\n  message += `📅 **Týdenní předpověď pro ${weatherData.city}**\\n`;\n  message += `📆 ${dateStr}\\n\\n`;\n  \n  for (const day of weatherData.week) {\n    const precipInfo = day.precipProb > 30 ? ` 🌧️ ${day.precipProb}%` : '';\n    const uvInfo = day.uvMax >= 6 ? ` ☀️ UV:${day.uvMax}` : '';\n    message += `**${day.date}:** ${day.tempMin}°/${day.tempMax}° ${day.weather}${precipInfo}${uvInfo}\\n`;\n    message += `   🌅 ${day.sunrise} | 🌇 ${day.sunset}\\n`;\n  }\n  \n  message += `\\n---\\n`;\n  message += `💡 Příkazy: /pocasi • /tyden • /mesto [název] • /reset`;\n} else {\n  // /pocasi a ostatní - denní předpověď\n  message += `🌤️ **Počasí pro ${weatherData.city}**\\n`;\n  message += `📅 ${dateStr}\\n\\n`;\n  \n  message += `**DNES:**\\n`;\n  message += `🌡️ Min ${weatherData.today.tempMin}°C / Max ${weatherData.today.tempMax}°C\\n`;\n  message += `${weatherData.current.weather}\\n`;\n  message += `💨 Vítr: ${weatherData.current.windSpeed} km/h\\n`;\n  message += `🌧️ Šance srážek: ${weatherData.today.precipProb}%\\n`;\n  message += `☀️ UV max: ${weatherData.today.uvMax}\\n`;\n  message += `🌅 ${weatherData.today.sunrise} | 🌇 ${weatherData.today.sunset}\\n\\n`;\n  \n  const aiText = aiResponse.message?.content || aiResponse.text || aiResponse.choices?.[0]?.message?.content || 'Doporučení není k dispozici';\n  message += `${aiText}\\n\\n`;\n  \n  message += `---\\n`;\n  message += `💡 Příkazy: /pocasi • /tyden • /mesto [název] • /reset`;\n}\n\nreturn [{\n  json: {\n    chatId: weatherData.chatId,\n    message: message\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "📝 Formátovat zprávu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8560,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "REPLACE_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "📤 Odeslat Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8816,
+        64
+      ],
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "⏰ Denní 6:00": {
+      "main": [
+        [
+          {
+            "node": "🔄 Zpracovat vstup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📱 Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "🔄 Zpracovat vstup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔄 Zpracovat vstup": {
+      "main": [
+        [
+          {
+            "node": "📍 Geocoding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📍 Geocoding": {
+      "main": [
+        [
+          {
+            "node": "🎯 Extrahovat souřadnice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🎯 Extrahovat souřadnice": {
+      "main": [
+        [
+          {
+            "node": "🌤️ Open-Meteo",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "🌡️ OpenWeatherMap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🌤️ Open-Meteo": {
+      "main": [
+        [
+          {
+            "node": "🔀 Merge Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🌡️ OpenWeatherMap": {
+      "main": [
+        [
+          {
+            "node": "🔀 Merge Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "🔀 Merge Data": {
+      "main": [
+        [
+          {
+            "node": "📊 Připravit data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📊 Připravit data": {
+      "main": [
+        [
+          {
+            "node": "🤖 AI Doporučení",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🤖 AI Doporučení": {
+      "main": [
+        [
+          {
+            "node": "📝 Formátovat zprávu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📝 Formátovat zprávu": {
+      "main": [
+        [
+          {
+            "node": "📤 Odeslat Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

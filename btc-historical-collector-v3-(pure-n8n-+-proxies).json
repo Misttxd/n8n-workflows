@@ -1,0 +1,490 @@
+{
+  "name": "BTC Historical Collector v3 (Pure n8n + Proxies)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        600,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        600,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cursor_date::text AS cursor_date FROM gdelt_cursor ORDER BY id DESC LIMIT 1",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Get Cursor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        850,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst cursorData = items.length > 0 ? items[0].json : {};\n\nconst startDate = new Date(cursorData.cursor_date || '2017-01-01');\nstartDate.setHours(0, 0, 0, 0);\n\nconst endDate = new Date(startDate);\nendDate.setDate(endDate.getDate() + 7);\n\nconst today = new Date();\ntoday.setHours(0, 0, 0, 0);\n\nif (endDate > today) {\n  endDate.setTime(today.getTime());\n}\n\nconst formatGDELT = (d) => {\n  return d.getFullYear().toString()\n    + String(d.getMonth() + 1).padStart(2, '0')\n    + String(d.getDate()).padStart(2, '0')\n    + '000000';\n};\n\nconst formatISO = (d) => d.toISOString().split('T')[0];\nconst isDone = startDate >= today;\n\nreturn [{  json: {    start_date: formatISO(startDate),    end_date: formatISO(endDate),    gdelt_start: formatGDELT(startDate),    gdelt_end: formatGDELT(endDate),    next_cursor: formatISO(endDate),    is_done: isDone  }}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Calculate Week",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_done }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Check If Done",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1350,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {
+          "response": {
+            "neverError": true,
+            "responseFormat": "text"
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Fetch Proxy List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.data || $input.first().json;\nconst proxies = String(text).split(/[\\r\\n]+/)\n  .map(p => p.trim())\n  .filter(p => p && p.includes(':'));\n\nconst week = $('Calculate Week').first().json;\n\nreturn [{\n  json: {\n    proxies: proxies,\n    index: 0,\n    week: week\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Parse & Init Proxies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1850,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let state;\ntry {\n  state = $('Increment Index').last().json;\n} catch (e) {\n  state = $('Parse & Init Proxies').first().json;\n}\n\nconst proxy = state.proxies[state.index];\nconst outOfProxies = state.index >= state.proxies.length;\n\nreturn [{\n  json: {\n    selected_proxy: proxy,\n    index: state.index,\n    proxies: state.proxies,\n    week: state.week,\n    out_of_proxies: outOfProxies\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "Select Proxy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "options": {
+          "response": {
+            "neverError": true
+          },
+          "proxy": "=http://{{ $json.selected_proxy }}",
+          "timeout": 12000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "GDELT Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2350,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ typeof $json.articles === 'object' && $json.articles !== null }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Was GDELT Successful?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $('Select Proxy').first().json;\nreturn [{\n  json: {\n    proxies: state.proxies,\n    index: state.index + 1,\n    week: state.week\n  }\n}];"
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Increment Index",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json || {};\nconst state = $('Select Proxy').first().json;\nconst weekData = $('Calculate Week').first().json;\nconst articles = response.articles || [];\nconst proxies = state.proxies || [];\n\nconst blockedDomains = [\n  'reddit.com',\n  'twitter.com',\n  'x.com',\n  'facebook.com',\n  'youtube.com',\n  't.co',\n  'bitcointalk.org'\n];\n\nfunction parseGDELTDate(dateStr) {\n  if (!dateStr) return null;\n  try {\n    const fixed = dateStr.replace(\n      /(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z/,\n      '$1-$2-$3T$4:$5:$6Z'\n    );\n    return new Date(fixed).toISOString();\n  } catch (e) {\n    return null;\n  }\n}\n\nfunction clean(str, maxLen = 1000) {\n  return (str || '')\n    .replace(/\\s+/g, ' ')\n    .replace(/[\\u0000-\\u001F\\u007F]/g, '')\n    .trim()\n    .substring(0, maxLen);\n}\n\nconst filtered = articles\n  .filter(a => a && a.title && a.url)\n  .filter(a => clean(a.title).length >= 20)\n  .filter(a => clean(a.title).toLowerCase() !== 'untitled')\n  .filter(a => !blockedDomains.some(d => String(a.domain || '').toLowerCase().includes(d)))\n  .map((a, i) => {\n    // Assign a random proxy to each article from the proxy list\n    const selectedProxy = proxies.length > 0 ? proxies[Math.floor(Math.random() * proxies.length)] : '';\n    return {\n      json: {\n        event_date: parseGDELTDate(a.seendate),\n        title: clean(a.title, 500),\n        source: clean(a.domain || 'unknown', 100),\n        url: clean(a.url, 1200),\n        selected_proxy: selectedProxy,\n        next_cursor: weekData.next_cursor,\n        has_article: true\n      }\n    };\n  })\n  .filter(item => item.json.event_date && item.json.url);\n\nif (filtered.length === 0) {\n  return [{\n    json: {\n      has_article: false,\n      next_cursor: weekData.next_cursor,\n      reason: 'No usable articles from GDELT for this period.'\n    }\n  }];\n}\n\nreturn filtered.slice(0, 50);"
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Parse Articles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.has_article }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Has Article?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3150,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.invalid/resource",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "neverError": true,
+            "responseFormat": "text"
+          },
+          "proxy": "=http://{{ $json.selected_proxy }}",
+          "timeout": 12000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Fetch Article HTML",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3400,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json || {};\nconst articleData = $('Parse Articles').item.json;\n\nlet html = input.data || input.body || input;\nlet htmlStr = typeof html === 'string' ? html : JSON.stringify(html || '');\n\nfunction decodeEntities(text) {\n  return text\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/&amp;/gi, '&')\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/&apos;/gi, \"'\")\n    .replace(/&lt;/gi, '<')\n    .replace(/&gt;/gi, ' ')\n    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {\n      try { return String.fromCharCode(parseInt(hex, 16)); } catch(e) { return ' '; }\n    })\n    .replace(/&#(\\d+);/g, (_, num) => {\n      try { return String.fromCharCode(parseInt(num, 10)); } catch(e) { return ' '; }\n    });\n}\n\nfunction cleanText(text) {\n  return decodeEntities(text)\n    .replace(/\\s+/g, ' ')\n    .replace(/[\\u0000-\\u001F\\u007F]/g, '')\n    .trim();\n}\n\nfunction stripHtml(block) {\n  return cleanText(block\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<noscript[\\s\\S]*?<\\/noscript>/gi, ' ')\n    .replace(/<svg[\\s\\S]*?<\\/svg>/gi, ' ')\n    .replace(/<iframe[\\s\\S]*?<\\/iframe>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n  );\n}\n\nfunction getMetaDescription(html) {\n  const patterns = [\n    /<meta[^>]*name=[\"']description[\"'][^>]*content=[\"']([^\"']{40,800})[\"'][^>]*>/i,\n    /<meta[^>]*content=[\"']([^\"']{40,800})[\"'][^>]*name=[\"']description[\"']/i,\n    /<meta[^>]*property=[\"']og:description[\"'][^>]*content=[\"']([^\"']{40,800})[\"'][^>]*>/i,\n    /<meta[^>]*content=[\"']([^\"']{40,800})[\"'][^>]*property=[\"']og:description[\"']/i\n  ];\n\n  for (const p of patterns) {\n    const m = html.match(p);\n    if (m && m[1]) return cleanText(m[1]);\n  }\n\n  return '';\n}\n\nfunction extractByTag(html, tag) {\n  const regex = new RegExp(`<${tag}[^>]*>([\\\\s\\\\S]*?)<\\\\/${tag}>`, 'gi');\n  const patterns = [];\n  let match;\n  while ((match = regex.exec(html)) !== null) {\n    const txt = stripHtml(match[1]);\n    if (txt.length > 60) patterns.push(txt);\n  }\n  return patterns.join('\\n\\n');\n}\n\nfunction extractArticleText(html) {\n  let text = extractByTag(html, 'article');\n\n  if (text.length < 800) {\n    const contentRegexes = [\n      /<main[^>]*>([\\s\\S]*?)<\\/main>/i,\n      /<div[^+]+class=[\"'][^\"']*(article|post|entry|content|story|body)[^\"']*[\"'][^>]*>([\\s\\S]*?)<\\/div>/i\n    ];\n\n    for (const r of contentRegexes) {\n      const m = html.match(r);\n      if (m) {\n        text = stripHtml(m[2] || m[1]);\n        if (text.length >= 800) break;\n      }\n    }\n  }\n\n  if (text.length < 800) {\n    text = extractByTag(html, 'p');\n  }\n\n  return cleanText(text);\n}\n\nlet articleText = extractArticleText(htmlStr);\nconst metaDescription = getMetaDescription(htmlStr);\n\nlet finalContent = articleText;\nlet extractionStatus = 'full_text';\n\nif (!finalContent || finalContent.length < 500) {\n  finalContent = metaDescription || articleData.title;\n  extractionStatus = metaDescription ? 'meta_description_fallback' : 'title_fallback';\n}\n\nfinalContent = finalContent.substring(0, 30000);\n\nfunction sqlEscape(str) {\n  return String(str || '').replace(/'/g, \"''\");\n}\n\nreturn [{ json: { event_date: articleData.event_date, title: articleData.title, content: finalContent, source: articleData.source, url: articleData.url, next_cursor: articleData.next_cursor, content_length: finalContent.length, extraction_status: extractionStatus, event_date_sql: sqlEscape(articleData.event_date), title_sql: sqlEscape(articleData.title), content_sql: sqlEscape(finalContent), source_sql: sqlEscape(articleData.source), url_sql: sqlEscape(articleData.url) } }];"
+      },
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Extract Full Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3650,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=INSERT INTO events (event_date, title, content, source, url) VALUES ('{{ $json.event_date_sql }}'::timestamp, '{{ $json.title_sql }}', '{{ $json.content_sql }}', '{{ $json.source_sql }}', '{{ $json.url_sql }}') ON CONFLICT (url) DO UPDATE SET content = EXCLUDED.content, title = EXCLUDED.title, source = EXCLUDED.source",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "Insert Event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        3900,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=UPDATE gdelt_cursor SET cursor_date = '{{ $json.next_cursor }}'::date, last_updated = NOW() WHERE id = (SELECT MAX(id) FROM gdelt_cursor)",
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "Update Cursor",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        4150,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Cursor": {
+      "main": [
+        [
+          {
+            "node": "Calculate Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Week": {
+      "main": [
+        [
+          {
+            "node": "Check If Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check If Done": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fetch Proxy List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Proxy List": {
+      "main": [
+        [
+          {
+            "node": "Parse & Init Proxies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Init Proxies": {
+      "main": [
+        [
+          {
+            "node": "Select Proxy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Proxy": {
+      "main": [
+        [
+          {
+            "node": "GDELT Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GDELT Request": {
+      "main": [
+        [
+          {
+            "node": "Was GDELT Successful?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was GDELT Successful?": {
+      "main": [
+        [
+          {
+            "node": "Parse Articles",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Increment Index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Index": {
+      "main": [
+        [
+          {
+            "node": "Select Proxy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Articles": {
+      "main": [
+        [
+          {
+            "node": "Has Article?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Article?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Article HTML",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Article HTML": {
+      "main": [
+        [
+          {
+            "node": "Extract Full Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Full Text": {
+      "main": [
+        [
+          {
+            "node": "Insert Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Event": {
+      "main": [
+        [
+          {
+            "node": "Update Cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
